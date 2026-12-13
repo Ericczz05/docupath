@@ -1,0 +1,194 @@
+package com.docupath.quiz;
+
+import com.docupath.ai.LlmClient;
+import com.docupath.auth.JwtService;
+import com.docupath.auth.User;
+import com.docupath.auth.UserRepository;
+import com.docupath.document.Document;
+import com.docupath.document.DocumentFileType;
+import com.docupath.document.DocumentRepository;
+import com.docupath.document.DocumentStatus;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.poi.xwpf.extractor.XWPFWordExtractor;
+import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+import java.io.ByteArrayInputStream;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+class QuizControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private DocumentRepository documentRepository;
+
+    @Autowired
+    private QuizRepository quizRepository;
+
+    @Autowired
+    private QuizAttemptRepository attemptRepository;
+
+    @Autowired
+    private JwtService jwtService;
+
+    @MockBean
+    private LlmClient llmClient;
+
+    private Document document;
+    private String ownerToken;
+    private String otherToken;
+
+    @BeforeEach
+    void setUp() {
+        attemptRepository.deleteAll();
+        quizRepository.deleteAll();
+        documentRepository.deleteAll();
+        userRepository.deleteAll();
+
+        User owner = userRepository.save(User.builder()
+                .email("quiz-owner@docupath.dev")
+                .passwordHash("hash")
+                .fullName("Quiz Owner")
+                .build());
+        User other = userRepository.save(User.builder()
+                .email("quiz-other@docupath.dev")
+                .passwordHash("hash")
+                .fullName("Other User")
+                .build());
+
+        document = documentRepository.save(Document.builder()
+                .user(owner)
+                .originalName("jwt-security.pdf")
+                .fileType(DocumentFileType.PDF)
+                .fileSize(2048)
+                .storageKey("users/owner/jwt-security.pdf")
+                .extractedText("JWT gồm 3 phần: Header, Payload và Signature. Spring Security dùng SessionCreationPolicy.STATELESS.")
+                .status(DocumentStatus.EXTRACTED)
+                .build());
+
+        ownerToken = jwtService.generateToken(owner);
+        otherToken = jwtService.generateToken(other);
+    }
+
+    @Test
+    void generateGradePersistAttemptAndExportPdfDocx() throws Exception {
+        String aiJson = """
+                {
+                  "title": "Kiểm tra kiến thức JWT",
+                  "questions": [
+                    {
+                      "question": "Một chuỗi JWT chuẩn gồm mấy phần?",
+                      "options": ["2 phần", "3 phần", "4 phần", "5 phần"],
+                      "correctIndex": 1,
+                      "explanation": "JWT gồm 3 phần: Header, Payload và Signature.",
+                      "citation": "JWT gồm 3 phần: Header, Payload và Signature."
+                    },
+                    {
+                      "question": "Chính sách phiên nào được dùng cho REST API JWT stateless?",
+                      "options": ["ALWAYS", "IF_REQUIRED", "STATELESS", "NEVER"],
+                      "correctIndex": 2,
+                      "explanation": "Spring Security cấu hình SessionCreationPolicy.STATELESS để không lưu session server.",
+                      "citation": "Spring Security dùng SessionCreationPolicy.STATELESS."
+                    }
+                  ]
+                }
+                """;
+        when(llmClient.completeJson(anyString(), anyString())).thenReturn(aiJson);
+
+        GenerateQuizRequest genReq = new GenerateQuizRequest(document.getId(), null, 2);
+        MvcResult genRes = mockMvc.perform(post("/api/quizzes/generate")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(genReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.title").value("Kiểm tra kiến thức JWT"))
+                .andExpect(jsonPath("$.totalQuestions").value(2))
+                .andExpect(jsonPath("$.questions[0].correctIndex").doesNotExist())
+                .andReturn();
+
+        JsonNode created = objectMapper.readTree(genRes.getResponse().getContentAsString());
+        String quizId = created.get("id").asText();
+
+        // Another user cannot view or submit owner's quiz
+        mockMvc.perform(get("/api/quizzes/{id}", quizId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
+                .andExpect(status().isNotFound());
+
+        // Submit 1 correct (index 0 -> option 1), 1 wrong (index 1 -> option 0)
+        SubmitQuizRequest submitReq = new SubmitQuizRequest(Map.of(0, 1, 1, 0));
+        mockMvc.perform(post("/api/quizzes/{id}/submit", quizId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(submitReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.score").value(1))
+                .andExpect(jsonPath("$.totalQuestions").value(2))
+                .andExpect(jsonPath("$.percentage").value(50))
+                .andExpect(jsonPath("$.results[0].correct").value(true))
+                .andExpect(jsonPath("$.results[1].correct").value(false))
+                .andExpect(jsonPath("$.results[1].correctIndex").value(2))
+                .andExpect(jsonPath("$.results[1].explanation").isNotEmpty())
+                .andExpect(jsonPath("$.results[1].citation").isNotEmpty());
+
+        assertThat(attemptRepository.count()).isEqualTo(1);
+
+        // Export PDF and verify Vietnamese text
+        MvcResult pdfRes = mockMvc.perform(get("/api/quizzes/{id}/export", quizId)
+                        .param("format", "pdf")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString(".pdf")))
+                .andReturn();
+        try (PDDocument pdf = Loader.loadPDF(pdfRes.getResponse().getContentAsByteArray())) {
+            String text = new PDFTextStripper().getText(pdf);
+            assertThat(text).contains("Kiểm tra kiến thức JWT").contains("Đáp án B");
+        }
+
+        // Export DOCX and verify Vietnamese text
+        MvcResult docxRes = mockMvc.perform(get("/api/quizzes/{id}/export", quizId)
+                        .param("format", "docx")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString(".docx")))
+                .andReturn();
+        try (XWPFDocument docx = new XWPFDocument(new ByteArrayInputStream(docxRes.getResponse().getContentAsByteArray()));
+             XWPFWordExtractor extractor = new XWPFWordExtractor(docx)) {
+            assertThat(extractor.getText()).contains("Kiểm tra kiến thức JWT").contains("Đáp án C");
+        }
+    }
+}
