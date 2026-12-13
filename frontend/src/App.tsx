@@ -6,6 +6,8 @@ import { DocumentsPage } from './pages/DocumentsPage';
 import { LoginPage } from './pages/LoginPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { RoadmapDetailPage } from './pages/RoadmapDetailPage';
+import { RoadmapsListPage } from './pages/RoadmapsListPage';
 
 export function App() {
   return (
@@ -20,24 +22,8 @@ export function App() {
           <Route element={<ProtectedRoute />}>
             <Route element={<AppLayout />}>
               <Route path="/documents" element={<DocumentsPage />} />
-              <Route
-                path="/roadmaps"
-                element={
-                  <PlaceholderPage
-                    title="Lộ trình học tập"
-                    description="Tính năng sinh và theo dõi tiến độ lộ trình học sẽ được triển khai ở Phase 3."
-                  />
-                }
-              />
-              <Route
-                path="/roadmaps/:id"
-                element={
-                  <PlaceholderPage
-                    title="Chi tiết lộ trình học"
-                    description="Trang chi tiết lộ trình theo từng chương sẽ được triển khai ở Phase 3."
-                  />
-                }
-              />
+              <Route path="/roadmaps" element={<RoadmapsListPage />} />
+              <Route path="/roadmaps/:id" element={<RoadmapDetailPage />} />
               <Route
                 path="/quizzes"
                 element={
