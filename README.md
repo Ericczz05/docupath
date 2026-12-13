@@ -41,7 +41,7 @@ Copy-Item .env.example .env
 
 Cập nhật các giá trị trong `.env`:
 - `POSTGRES_PASSWORD`, `MINIO_ROOT_PASSWORD` (≥ 8 ký tự), `JWT_SECRET` (≥ 32 ký tự).
-- `AI_API_KEY`: API key Gemini (mặc định dùng endpoint OpenAI-compatible `https://generativelanguage.googleapis.com/v1beta/openai` với `AI_MODEL=gemini-2.5-flash`) hoặc bất kỳ OpenAI-compatible API nào.
+- `AI_API_KEY`: API key Gemini (mặc định dùng endpoint OpenAI-compatible `https://generativelanguage.googleapis.com/v1beta/openai` với `AI_MODEL=gemini-3.5-flash-lite`) hoặc bất kỳ OpenAI-compatible API nào.
 
 ### 2. Khởi chạy PostgreSQL & MinIO (Kiri / Docker)
 

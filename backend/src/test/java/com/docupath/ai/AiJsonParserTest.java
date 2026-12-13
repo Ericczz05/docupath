@@ -44,4 +44,12 @@ class AiJsonParserTest {
                 .extracting(ex -> ((ApiException) ex).getStatus())
                 .isEqualTo(HttpStatus.BAD_GATEWAY);
     }
+
+    @Test
+    void normalizesGeminiAndOpenAiBaseUrls() {
+        assertThat(OpenAiCompatibleLlmClient.normalizeBaseUrl("https://generativelanguage.googleapis.com/"))
+                .isEqualTo("https://generativelanguage.googleapis.com/v1beta/openai");
+        assertThat(OpenAiCompatibleLlmClient.normalizeBaseUrl("https://api.openai.com/v1/chat/completions"))
+                .isEqualTo("https://api.openai.com/v1");
+    }
 }

@@ -34,13 +34,27 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
         requestFactory.setConnectTimeout((int) Duration.ofSeconds(10).toMillis());
         requestFactory.setReadTimeout((int) Duration.ofSeconds(60).toMillis());
 
-        String normalizedBase = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        String normalizedBase = normalizeBaseUrl(baseUrl);
         this.restClient = RestClient.builder()
                 .baseUrl(normalizedBase)
                 .requestFactory(requestFactory)
                 .build();
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.model = model;
+    }
+
+    static String normalizeBaseUrl(String rawBaseUrl) {
+        String url = rawBaseUrl == null ? "" : rawBaseUrl.trim();
+        while (url.endsWith("/")) {
+            url = url.substring(0, url.length() - 1);
+        }
+        if (url.endsWith("/chat/completions")) {
+            url = url.substring(0, url.length() - "/chat/completions".length());
+        }
+        if (url.equalsIgnoreCase("https://generativelanguage.googleapis.com")) {
+            return url + "/v1beta/openai";
+        }
+        return url;
     }
 
     @Override
