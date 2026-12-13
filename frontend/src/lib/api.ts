@@ -40,7 +40,7 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (response) => response,
-  (error: AxiosError<ApiErrorPayload>) => {
+  async (error: AxiosError<ApiErrorPayload | Blob>) => {
     const requestUrl = error.config?.url ?? '';
     const isAuthAttempt =
       requestUrl.includes('/auth/login') || requestUrl.includes('/auth/register');
@@ -49,6 +49,19 @@ api.interceptors.response.use(
       clearAccessToken();
       window.dispatchEvent(new Event(AUTH_UNAUTHORIZED_EVENT));
     }
+
+    if (
+      error.response?.data instanceof Blob &&
+      error.response.data.type.includes('application/json')
+    ) {
+      try {
+        const text = await error.response.data.text();
+        error.response.data = JSON.parse(text) as ApiErrorPayload;
+      } catch {
+        // leave blob as-is
+      }
+    }
+
     return Promise.reject(error);
   },
 );
