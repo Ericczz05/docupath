@@ -34,6 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -151,7 +152,7 @@ class QuizControllerTest {
 
         // Submit 1 correct (index 0 -> option 1), 1 wrong (index 1 -> option 0)
         SubmitQuizRequest submitReq = new SubmitQuizRequest(Map.of(0, 1, 1, 0));
-        mockMvc.perform(post("/api/quizzes/{id}/submit", quizId)
+        MvcResult submitRes = mockMvc.perform(post("/api/quizzes/{id}/submit", quizId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(submitReq)))
@@ -163,9 +164,36 @@ class QuizControllerTest {
                 .andExpect(jsonPath("$.results[1].correct").value(false))
                 .andExpect(jsonPath("$.results[1].correctIndex").value(2))
                 .andExpect(jsonPath("$.results[1].explanation").isNotEmpty())
-                .andExpect(jsonPath("$.results[1].citation").isNotEmpty());
+                .andExpect(jsonPath("$.results[1].citation").isNotEmpty())
+                .andReturn();
 
+        String attemptId = objectMapper.readTree(submitRes.getResponse().getContentAsString()).get("attemptId").asText();
         assertThat(attemptRepository.count()).isEqualTo(1);
+
+        // Fetch attempt detail (owner ok, other user 404)
+        mockMvc.perform(get("/api/quizzes/{id}/attempts/{attemptId}", quizId, attemptId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.attemptId").value(attemptId))
+                .andExpect(jsonPath("$.score").value(1))
+                .andExpect(jsonPath("$.results[1].correctIndex").value(2));
+
+        mockMvc.perform(get("/api/quizzes/{id}/attempts/{attemptId}", quizId, attemptId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
+                .andExpect(status().isNotFound());
+
+        // Export PDF without answers
+        MvcResult pdfBlankRes = mockMvc.perform(get("/api/quizzes/{id}/export", quizId)
+                        .param("format", "pdf")
+                        .param("includeAnswers", "false")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, containsString(".pdf")))
+                .andReturn();
+        try (PDDocument pdf = Loader.loadPDF(pdfBlankRes.getResponse().getContentAsByteArray())) {
+            String text = new PDFTextStripper().getText(pdf);
+            assertThat(text).contains("Kiểm tra kiến thức JWT").doesNotContain("Phần 2 — Đáp án");
+        }
 
         // Export PDF and verify Vietnamese text
         MvcResult pdfRes = mockMvc.perform(get("/api/quizzes/{id}/export", quizId)
@@ -190,5 +218,19 @@ class QuizControllerTest {
              XWPFWordExtractor extractor = new XWPFWordExtractor(docx)) {
             assertThat(extractor.getText()).contains("Kiểm tra kiến thức JWT").contains("Đáp án C");
         }
+
+        // Another user cannot delete
+        mockMvc.perform(delete("/api/quizzes/{id}", quizId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
+                .andExpect(status().isNotFound());
+
+        // Owner deletes quiz
+        mockMvc.perform(delete("/api/quizzes/{id}", quizId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/quizzes/{id}", quizId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
+                .andExpect(status().isNotFound());
     }
 }

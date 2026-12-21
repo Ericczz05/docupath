@@ -16,12 +16,19 @@ import {
   Quote,
   RotateCcw,
   Send,
+  Trash2,
   XCircle,
 } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { getApiErrorMessage } from '../lib/api';
 import { formatDateTime } from '../lib/download';
-import { exportQuiz, getQuiz, submitQuiz } from '../features/quizzes/quizzesApi';
+import {
+  deleteQuiz,
+  exportQuiz,
+  getQuiz,
+  getQuizAttemptDetail,
+  submitQuiz,
+} from '../features/quizzes/quizzesApi';
 import type { PublicQuestion, QuizSubmitResponse } from '../features/quizzes/types';
 
 const OPTION_LABELS = ['A', 'B', 'C', 'D'] as const;
@@ -34,6 +41,7 @@ function formatTimer(totalSeconds: number): string {
 
 export function QuizDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const [viewMode, setViewMode] = useState<'all' | 'single'>('all');
@@ -42,6 +50,9 @@ export function QuizDetailPage() {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [result, setResult] = useState<QuizSubmitResponse | null>(null);
   const [exportingFormat, setExportingFormat] = useState<'pdf' | 'docx' | null>(null);
+  const [includeAnswers, setIncludeAnswers] = useState(true);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [loadingAttemptId, setLoadingAttemptId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const quizQuery = useQuery({
@@ -68,6 +79,16 @@ export function QuizDetailPage() {
     return () => window.clearInterval(timer);
   }, [quizQuery.data, result]);
 
+  // Warn user before leaving page with unsubmitted answers
+  useEffect(() => {
+    if (result || Object.keys(answers).length === 0) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [answers, result]);
+
   const submitMutation = useMutation({
     mutationFn: () => submitQuiz(id!, answers),
     onSuccess: (res) => {
@@ -87,11 +108,38 @@ export function QuizDetailPage() {
     setActionError(null);
     setExportingFormat(format);
     try {
-      await exportQuiz(quizQuery.data.id, quizQuery.data.title, format);
+      await exportQuiz(quizQuery.data.id, quizQuery.data.title, format, includeAnswers);
     } catch (err) {
       setActionError(getApiErrorMessage(err, 'Xuất đề thi thất bại.'));
     } finally {
       setExportingFormat(null);
+    }
+  };
+
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteQuiz(id!),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['quizzes'] });
+      navigate('/quizzes', { replace: true });
+    },
+    onError: (err) => {
+      setConfirmDelete(false);
+      setActionError(getApiErrorMessage(err, 'Không thể xóa bài trắc nghiệm.'));
+    },
+  });
+
+  const handleViewAttempt = async (attemptId: string) => {
+    if (!id) return;
+    setActionError(null);
+    setLoadingAttemptId(attemptId);
+    try {
+      const detail = await getQuizAttemptDetail(id, attemptId);
+      setResult(detail);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      setActionError(getApiErrorMessage(err, 'Không thể tải chi tiết lượt làm bài.'));
+    } finally {
+      setLoadingAttemptId(null);
     }
   };
 
@@ -225,6 +273,16 @@ export function QuizDetailPage() {
               <span>Xuất đề ra PDF</span>
             </button>
 
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-medium text-slate-700">
+              <input
+                type="checkbox"
+                checked={includeAnswers}
+                onChange={(e) => setIncludeAnswers(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              <span>Kèm đáp án</span>
+            </label>
+
             <button
               type="button"
               disabled={exportingFormat !== null}
@@ -238,6 +296,37 @@ export function QuizDetailPage() {
               )}
               <span>Xuất đề ra Word</span>
             </button>
+
+            {confirmDelete ? (
+              <div className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5">
+                <button
+                  type="button"
+                  disabled={deleteMutation.isPending}
+                  onClick={() => deleteMutation.mutate()}
+                  className="text-xs font-semibold text-red-700 hover:text-red-800 disabled:opacity-50"
+                >
+                  {deleteMutation.isPending ? 'Đang xóa...' : 'Xác nhận xóa'}
+                </button>
+                <span className="text-red-300">|</span>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  className="text-xs font-medium text-slate-600 hover:text-slate-800"
+                >
+                  Hủy
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                title="Xóa bài trắc nghiệm"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Xóa</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -508,15 +597,33 @@ export function QuizDetailPage() {
             <span>Lịch sử làm bài ({quiz.attempts.length})</span>
           </h2>
           <ul className="mt-3 divide-y divide-slate-100 text-sm">
-            {quiz.attempts.map((attempt, i) => (
-              <li key={attempt.id} className="flex items-center justify-between py-2.5">
-                <span className="text-slate-600">Lần #{quiz.attempts.length - i}</span>
-                <span className="font-semibold text-slate-900">
-                  {attempt.score}/{attempt.totalQuestions} ({attempt.percentage}%)
-                </span>
-                <span className="text-xs text-slate-400">{formatDateTime(attempt.submittedAt)}</span>
-              </li>
-            ))}
+            {quiz.attempts.map((attempt, i) => {
+              const isSelected = result?.attemptId === attempt.id;
+              const isLoading = loadingAttemptId === attempt.id;
+              return (
+                <li key={attempt.id} className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="text-slate-600">Lần #{quiz.attempts.length - i}</span>
+                  <span className="font-semibold text-slate-900">
+                    {attempt.score}/{attempt.totalQuestions} ({attempt.percentage}%)
+                  </span>
+                  <span className="hidden text-xs text-slate-400 sm:inline">
+                    {formatDateTime(attempt.submittedAt)}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isLoading}
+                    onClick={() => handleViewAttempt(attempt.id)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
+                      isSelected
+                        ? 'bg-indigo-50 text-indigo-700'
+                        : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {isLoading ? 'Đang tải...' : isSelected ? 'Đang xem' : 'Xem chi tiết'}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}

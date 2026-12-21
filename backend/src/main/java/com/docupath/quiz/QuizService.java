@@ -153,6 +153,20 @@ public class QuizService {
         return toDetailResponse(quiz, attempts);
     }
 
+    @Transactional(readOnly = true)
+    public QuizDtos.QuizSubmitResponse getAttemptDetail(UUID quizId, UUID attemptId, UUID userId) {
+        Quiz quiz = getOwnedQuiz(quizId, userId);
+        QuizAttempt attempt = attemptRepository.findByIdAndQuizIdAndUserId(attemptId, quizId, userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy lượt làm bài"));
+        return buildSubmitResponse(quiz, attempt);
+    }
+
+    @Transactional
+    public void delete(UUID quizId, UUID userId) {
+        Quiz quiz = getOwnedQuiz(quizId, userId);
+        quizRepository.delete(quiz);
+    }
+
     @Transactional
     public QuizDtos.QuizSubmitResponse submit(UUID quizId, UUID userId, SubmitQuizRequest request) {
         Quiz quiz = getOwnedQuiz(quizId, userId);
@@ -161,15 +175,35 @@ public class QuizService {
 
         Map<Integer, Integer> submittedAnswers = request.answers() == null ? Map.of() : request.answers();
         List<QuizQuestion> questions = quiz.getQuestions();
-        List<QuizDtos.QuestionResult> results = new ArrayList<>(questions.size());
         int score = 0;
 
         for (QuizQuestion q : questions) {
             Integer selected = submittedAnswers.get(q.index());
-            boolean isCorrect = selected != null && selected == q.correctIndex();
-            if (isCorrect) {
+            if (selected != null && selected == q.correctIndex()) {
                 score++;
             }
+        }
+
+        QuizAttempt attempt = QuizAttempt.builder()
+                .quiz(quiz)
+                .user(owner)
+                .answers(new HashMap<>(submittedAnswers))
+                .score(score)
+                .totalQuestions(questions.size())
+                .build();
+        QuizAttempt savedAttempt = attemptRepository.save(attempt);
+
+        return buildSubmitResponse(quiz, savedAttempt);
+    }
+
+    private QuizDtos.QuizSubmitResponse buildSubmitResponse(Quiz quiz, QuizAttempt attempt) {
+        Map<Integer, Integer> submittedAnswers = attempt.getAnswers() == null ? Map.of() : attempt.getAnswers();
+        List<QuizQuestion> questions = quiz.getQuestions();
+        List<QuizDtos.QuestionResult> results = new ArrayList<>(questions.size());
+
+        for (QuizQuestion q : questions) {
+            Integer selected = submittedAnswers.get(q.index());
+            boolean isCorrect = selected != null && selected == q.correctIndex();
             results.add(new QuizDtos.QuestionResult(
                     q.index(),
                     q.question(),
@@ -182,28 +216,19 @@ public class QuizService {
             ));
         }
 
-        QuizAttempt attempt = QuizAttempt.builder()
-                .quiz(quiz)
-                .user(owner)
-                .answers(new HashMap<>(submittedAnswers))
-                .score(score)
-                .totalQuestions(questions.size())
-                .build();
-        QuizAttempt savedAttempt = attemptRepository.save(attempt);
-
         return new QuizDtos.QuizSubmitResponse(
-                savedAttempt.getId(),
+                attempt.getId(),
                 quiz.getId(),
-                score,
-                questions.size(),
-                computePercentage(score, questions.size()),
-                savedAttempt.getSubmittedAt(),
+                attempt.getScore(),
+                attempt.getTotalQuestions(),
+                computePercentage(attempt.getScore(), attempt.getTotalQuestions()),
+                attempt.getSubmittedAt(),
                 results
         );
     }
 
     @Transactional(readOnly = true)
-    public ConverterService.ConvertedFile exportQuiz(UUID quizId, UUID userId, String format) {
+    public ConverterService.ConvertedFile exportQuiz(UUID quizId, UUID userId, String format, boolean includeAnswers) {
         Quiz quiz = getOwnedQuiz(quizId, userId);
         List<QuizQuestion> questions = quiz.getQuestions();
 
@@ -224,19 +249,21 @@ public class QuizService {
         }
         sections.add(new ExportSection("Phần 1 — Đề bài trắc nghiệm", questionLines));
 
-        List<String> answerLines = new ArrayList<>();
-        for (QuizQuestion q : questions) {
-            char label = q.correctIndex() < OPTION_LABELS.length ? OPTION_LABELS[q.correctIndex()] : 'A';
-            answerLines.add("Câu " + (q.index() + 1) + ": Đáp án " + label);
-            if (q.explanation() != null && !q.explanation().isBlank()) {
-                answerLines.add("   Giải thích: " + q.explanation());
+        if (includeAnswers) {
+            List<String> answerLines = new ArrayList<>();
+            for (QuizQuestion q : questions) {
+                char label = q.correctIndex() < OPTION_LABELS.length ? OPTION_LABELS[q.correctIndex()] : 'A';
+                answerLines.add("Câu " + (q.index() + 1) + ": Đáp án " + label);
+                if (q.explanation() != null && !q.explanation().isBlank()) {
+                    answerLines.add("   Giải thích: " + q.explanation());
+                }
+                if (q.citation() != null && !q.citation().isBlank()) {
+                    answerLines.add("   Trích dẫn: \"" + q.citation() + "\"");
+                }
+                answerLines.add("");
             }
-            if (q.citation() != null && !q.citation().isBlank()) {
-                answerLines.add("   Trích dẫn: \"" + q.citation() + "\"");
-            }
-            answerLines.add("");
+            sections.add(new ExportSection("Phần 2 — Đáp án & Giải thích", answerLines));
         }
-        sections.add(new ExportSection("Phần 2 — Đáp án & Giải thích", answerLines));
 
         return converterService.exportDocument(quiz.getTitle(), format, quiz.getTitle(), subtitle, sections);
     }
