@@ -16,6 +16,7 @@ export async function generateQuiz(payload: {
   documentId: string;
   moduleId?: string;
   numQuestions: number;
+  shortAnswer: boolean;
 }): Promise<QuizDetail> {
   const { data } = await api.post<QuizDetail>('/quizzes/generate', payload);
   return data;
@@ -23,7 +24,7 @@ export async function generateQuiz(payload: {
 
 export async function submitQuiz(
   id: string,
-  answers: Record<number, number>,
+  answers: Record<number, number | string>,
 ): Promise<QuizSubmitResponse> {
   const { data } = await api.post<QuizSubmitResponse>(`/quizzes/${id}/submit`, { answers });
   return data;

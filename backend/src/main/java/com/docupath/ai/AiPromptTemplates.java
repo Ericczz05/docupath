@@ -48,7 +48,19 @@ public class AiPromptTemplates {
                 """.formatted(documentName, targetLevel, String.join(PASSAGE_SEPARATOR, DocumentContext.overview(extractedText)));
     }
 
-    public String quizSystemPrompt() {
+    public String quizSystemPrompt(boolean shortAnswer) {
+        if (shortAnswer) {
+            return """
+                    Generate short-answer questions in Vietnamese using only the supplied passages.
+                    Each question must have a concise, unambiguous answer (a term, number or short phrase).
+                    Include common equivalent spellings in acceptedAnswers. Put the model answer first.
+                    Do not give options or reveal the answer in the question. Include a verbatim excerpt
+                    from one source passage as citation, in the original language.
+                    Return only JSON matching this schema:
+                    {"title":"Title","questions":[{"question":"Question","acceptedAnswers":["Answer","Variant"],
+                    "explanation":"Why the answer is correct","citation":"Exact excerpt"}]}
+                    """;
+        }
         return """
                 You are an expert educational assessment author for DocuPath.
                 Create high-quality multiple-choice questions strictly grounded in the provided study document.
@@ -88,7 +100,7 @@ public class AiPromptTemplates {
                 ---
                 %s
                 ---
-                Generate exactly %d multiple-choice questions in the required JSON format now.
+                Generate exactly %d questions in the required JSON format now.
                 """.formatted(documentName, numQuestions, focusSection, String.join(PASSAGE_SEPARATOR, passages), numQuestions);
     }
 }

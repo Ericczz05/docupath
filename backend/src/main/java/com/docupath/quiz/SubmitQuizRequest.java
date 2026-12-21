@@ -6,6 +6,6 @@ import java.util.Map;
 
 public record SubmitQuizRequest(
         @NotNull(message = "Danh sách đáp án không được để trống")
-        Map<Integer, Integer> answers
+        Map<Integer, @jakarta.validation.constraints.Size(max = 500) String> answers
 ) {
 }

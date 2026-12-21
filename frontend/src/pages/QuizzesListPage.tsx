@@ -18,6 +18,7 @@ export function QuizzesListPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
+  const [shortAnswer, setShortAnswer] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedDocId, setSelectedDocId] = useState('');
   const [numQuestions, setNumQuestions] = useState(10);
@@ -43,7 +44,7 @@ export function QuizzesListPage() {
       navigate(`/quizzes/${quiz.id}`);
     },
     onError: (err) => {
-      setCreateError(getApiErrorMessage(err, 'Không thể tạo bài trắc nghiệm.'));
+      setCreateError(getApiErrorMessage(err, 'Không thể tạo bài kiểm tra.'));
     },
   });
 
@@ -62,14 +63,14 @@ export function QuizzesListPage() {
       return;
     }
     setCreateError(null);
-    createMutation.mutate({ documentId: targetId, numQuestions });
+    createMutation.mutate({ documentId: targetId, numQuestions, shortAnswer });
   };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Bài thi trắc nghiệm</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Bài kiểm tra</h1>
           <p className="mt-1 text-sm text-slate-500">
             Luyện tập với câu hỏi AI bám sát giáo trình, có giải thích chi tiết và trích dẫn gốc.
           </p>
@@ -81,25 +82,25 @@ export function QuizzesListPage() {
           className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700"
         >
           <Plus className="h-4 w-4" />
-          <span>Tạo bài trắc nghiệm mới</span>
+          <span>Tạo bài kiểm tra mới</span>
         </button>
       </div>
 
       {quizzesQuery.isPending ? (
         <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white py-14 text-sm text-slate-500">
           <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
-          <span>Đang tải danh sách bài trắc nghiệm...</span>
+          <span>Đang tải danh sách bài kiểm tra...</span>
         </div>
       ) : quizzesQuery.isError ? (
         <div className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-700">
-          {getApiErrorMessage(quizzesQuery.error, 'Không thể tải danh sách bài trắc nghiệm.')}
+          {getApiErrorMessage(quizzesQuery.error, 'Không thể tải danh sách bài kiểm tra.')}
         </div>
       ) : quizzes.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center">
           <ClipboardCheck className="mx-auto h-10 w-10 text-slate-300" />
-          <h2 className="mt-3 text-base font-semibold text-slate-900">Chưa có bài trắc nghiệm nào</h2>
+          <h2 className="mt-3 text-base font-semibold text-slate-900">Chưa có bài kiểm tra nào</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-slate-500">
-            Bạn có thể tạo đề trắc nghiệm trực tiếp tại đây hoặc theo từng chương bên trong Lộ trình
+            Bạn có thể tạo đề kiểm tra trực tiếp tại đây hoặc theo từng chương bên trong Lộ trình
             học.
           </p>
           <button
@@ -108,7 +109,7 @@ export function QuizzesListPage() {
             className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
           >
             <Plus className="h-4 w-4" />
-            <span>Tạo bài trắc nghiệm đầu tiên</span>
+            <span>Tạo bài kiểm tra đầu tiên</span>
           </button>
         </div>
       ) : (
@@ -162,7 +163,7 @@ export function QuizzesListPage() {
       {showCreateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-            <h3 className="text-lg font-bold text-slate-900">Tạo bài trắc nghiệm từ tài liệu</h3>
+            <h3 className="text-lg font-bold text-slate-900">Tạo bài kiểm tra từ tài liệu</h3>
 
             {createError && (
               <div
@@ -201,6 +202,17 @@ export function QuizzesListPage() {
                 )}
               </div>
 
+              <label className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-700">
+                Dạng bài
+                <select
+                  value={shortAnswer ? 'written' : 'choice'}
+                  onChange={(event) => setShortAnswer(event.target.value === 'written')}
+                  className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="choice">Trắc nghiệm</option>
+                  <option value="written">Tự luận ngắn (điền đáp án)</option>
+                </select>
+              </label>
               <div>
                 <label
                   htmlFor="quiz-num-questions"

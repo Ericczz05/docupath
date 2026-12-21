@@ -43,6 +43,8 @@ export interface QuestionResult {
   index: number;
   question: string;
   options: string[];
+  writtenAnswer: string | null;
+  acceptedAnswers: string[] | null;
   selectedIndex: number | null;
   correctIndex: number;
   correct: boolean;

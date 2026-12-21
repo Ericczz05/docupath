@@ -14,7 +14,7 @@ import { useAuth } from '../features/auth/AuthContext';
 const NAV_ITEMS = [
   { to: '/documents', label: 'Tài liệu', icon: FileText },
   { to: '/roadmaps', label: 'Lộ trình học', icon: Map },
-  { to: '/quizzes', label: 'Trắc nghiệm', icon: ClipboardCheck },
+  { to: '/quizzes', label: 'Bài kiểm tra', icon: ClipboardCheck },
 ] as const;
 
 function getInitials(fullName: string): string {

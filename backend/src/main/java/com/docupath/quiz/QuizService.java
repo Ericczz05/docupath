@@ -53,7 +53,8 @@ public class QuizService {
             List<String> options,
             Integer correctIndex,
             String explanation,
-            String citation
+            String citation,
+            List<String> acceptedAnswers
     ) {
     }
 
@@ -106,21 +107,22 @@ public class QuizService {
                 prompt += "\nDo not repeat these accepted question stems:\n"
                         + String.join("\n", normalizedQuestions.stream().map(QuizQuestion::question).toList());
             }
-            String json = llmClient.completeJson(promptTemplates.quizSystemPrompt(), prompt);
+            String json = llmClient.completeJson(promptTemplates.quizSystemPrompt(request.shortAnswer()), prompt);
             GeneratedQuizPayload payload = aiJsonParser.parse(json, GeneratedQuizPayload.class);
             if (payload != null && generatedTitle == null) {
                 generatedTitle = payload.title();
             }
-            addValidQuestions(payload, normalizedQuestions, requestedCount, passages);
+            addValidQuestions(payload, normalizedQuestions, requestedCount, passages, request.shortAnswer());
         }
         if (normalizedQuestions.size() < requestedCount) {
             throw new ApiException(HttpStatus.BAD_GATEWAY,
-                    "AI không tạo đủ câu hỏi trắc nghiệm hợp lệ. Vui lòng thử lại");
+                    "AI không tạo đủ câu hỏi hợp lệ. Vui lòng thử lại");
         }
 
+        String prefix = request.shortAnswer() ? "Tự luận: " : "Trắc nghiệm: ";
         String fallbackTitle = module != null
-                ? "Trắc nghiệm: " + module.getTitle()
-                : "Trắc nghiệm: " + document.getOriginalName();
+                ? prefix + module.getTitle()
+                : prefix + document.getOriginalName();
         String title = (generatedTitle == null || generatedTitle.isBlank())
                 ? fallbackTitle
                 : truncate(generatedTitle.trim(), 255);
@@ -194,13 +196,12 @@ public class QuizService {
         User owner = userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Tài khoản không tồn tại"));
 
-        Map<Integer, Integer> submittedAnswers = request.answers() == null ? Map.of() : request.answers();
+        Map<Integer, String> submittedAnswers = request.answers() == null ? Map.of() : request.answers();
         List<QuizQuestion> questions = quiz.getQuestions();
         int score = 0;
 
         for (QuizQuestion q : questions) {
-            Integer selected = submittedAnswers.get(q.index());
-            if (selected != null && selected == q.correctIndex()) {
+            if (q.matches(submittedAnswers.get(q.index()))) {
                 score++;
             }
         }
@@ -218,13 +219,15 @@ public class QuizService {
     }
 
     private QuizDtos.QuizSubmitResponse buildSubmitResponse(Quiz quiz, QuizAttempt attempt) {
-        Map<Integer, Integer> submittedAnswers = attempt.getAnswers() == null ? Map.of() : attempt.getAnswers();
+        Map<Integer, String> submittedAnswers = attempt.getAnswers() == null ? Map.of() : attempt.getAnswers();
         List<QuizQuestion> questions = quiz.getQuestions();
         List<QuizDtos.QuestionResult> results = new ArrayList<>(questions.size());
 
         for (QuizQuestion q : questions) {
-            Integer selected = submittedAnswers.get(q.index());
-            boolean isCorrect = selected != null && selected == q.correctIndex();
+            String answer = submittedAnswers.get(q.index());
+            Integer selected = !q.written() && answer != null && answer.matches("[0-3]")
+                    ? Integer.valueOf(answer) : null;
+            boolean isCorrect = q.matches(answer);
             results.add(new QuizDtos.QuestionResult(
                     q.index(),
                     q.question(),
@@ -233,7 +236,9 @@ public class QuizService {
                     q.correctIndex(),
                     isCorrect,
                     q.explanation(),
-                    q.citation()
+                    q.citation(),
+                    q.written() ? answer : null,
+                    q.acceptedAnswers()
             ));
         }
 
@@ -262,18 +267,22 @@ public class QuizService {
         List<String> questionLines = new ArrayList<>();
         for (QuizQuestion q : questions) {
             questionLines.add("Câu " + (q.index() + 1) + ": " + q.question());
+            if (q.written()) {
+                questionLines.add("................................................................................");
+            }
             for (int i = 0; i < q.options().size(); i++) {
                 char label = i < OPTION_LABELS.length ? OPTION_LABELS[i] : (char) ('A' + i);
                 questionLines.add("   " + label + ". " + q.options().get(i));
             }
             questionLines.add("");
         }
-        sections.add(new ExportSection("Phần 1 — Đề bài trắc nghiệm", questionLines));
+        sections.add(new ExportSection("Phần 1 — Đề bài", questionLines));
 
         if (includeAnswers) {
             List<String> answerLines = new ArrayList<>();
             for (QuizQuestion q : questions) {
-                char label = q.correctIndex() < OPTION_LABELS.length ? OPTION_LABELS[q.correctIndex()] : 'A';
+                String label = q.written() ? String.join(" / ", q.acceptedAnswers())
+                        : String.valueOf(OPTION_LABELS[q.correctIndex()]);
                 answerLines.add("Câu " + (q.index() + 1) + ": Đáp án " + label);
                 if (q.explanation() != null && !q.explanation().isBlank()) {
                     answerLines.add("   Giải thích: " + q.explanation());
@@ -295,7 +304,7 @@ public class QuizService {
     }
 
     private void addValidQuestions(GeneratedQuizPayload payload, List<QuizQuestion> questions,
-                                   int requestedCount, List<String> passages) {
+                                   int requestedCount, List<String> passages, boolean shortAnswer) {
         if (payload == null || payload.questions() == null) {
             return;
         }
@@ -307,21 +316,36 @@ public class QuizService {
             if (item == null
                     || item.question() == null
                     || item.question().isBlank()
-                    || item.options() == null
-                    || item.options().size() != 4
-                    || item.options().stream().anyMatch(opt -> opt == null || opt.isBlank())
-                    || item.correctIndex() == null
-                    || item.correctIndex() < 0
-                    || item.correctIndex() >= item.options().size()
                     || !DocumentContext.containsQuote(passages, item.citation())) {
+                continue;
+            }
+            String question = item.question().trim();
+            if (questions.stream().anyMatch(saved -> saved.question().equalsIgnoreCase(question))) {
+                continue;
+            }
+            if (shortAnswer) {
+                if (item.acceptedAnswers() == null) {
+                    continue;
+                }
+                List<String> accepted = item.acceptedAnswers().stream()
+                        .filter(value -> value != null && !value.isBlank() && value.length() <= 500)
+                        .map(String::strip).distinct().toList();
+                if (!accepted.isEmpty()) {
+                    questions.add(new QuizQuestion(questions.size(), question, List.of(), -1,
+                            item.explanation() == null ? "" : item.explanation().trim(),
+                            item.citation().trim(), accepted));
+                }
+                continue;
+            }
+            if (item.options() == null || item.options().size() != 4
+                    || item.options().stream().anyMatch(opt -> opt == null || opt.isBlank())
+                    || item.correctIndex() == null || item.correctIndex() < 0 || item.correctIndex() >= 4) {
                 continue;
             }
             List<String> cleanOptions = item.options().stream()
                     .map(String::trim)
                     .toList();
-            String question = item.question().trim();
-            if (cleanOptions.stream().map(opt -> opt.toLowerCase(Locale.ROOT)).distinct().count() != 4
-                    || questions.stream().anyMatch(saved -> saved.question().equalsIgnoreCase(question))) {
+            if (cleanOptions.stream().map(opt -> opt.toLowerCase(Locale.ROOT)).distinct().count() != 4) {
                 continue;
             }
             questions.add(new QuizQuestion(
@@ -330,7 +354,7 @@ public class QuizService {
                     cleanOptions,
                     item.correctIndex(),
                     item.explanation() == null ? "" : item.explanation().trim(),
-                    item.citation().trim()
+                    item.citation().trim(), null
             ));
         }
     }

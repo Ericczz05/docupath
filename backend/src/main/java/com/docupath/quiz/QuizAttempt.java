@@ -49,7 +49,7 @@ public class QuizAttempt {
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "answers_json", nullable = false)
-    private Map<Integer, Integer> answers;
+    private Map<Integer, String> answers;
 
     @Column(nullable = false)
     private int score;

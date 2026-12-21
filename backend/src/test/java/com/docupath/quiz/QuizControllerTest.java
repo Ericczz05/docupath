@@ -113,6 +113,32 @@ class QuizControllerTest {
     }
 
     @Test
+    void gradesWrittenAnswersAndKeepsThemInHistory() throws Exception {
+        when(llmClient.completeJson(anyString(), anyString())).thenReturn("""
+                {"questions":[{"question":"JWT gồm mấy phần?","acceptedAnswers":["3","Ba phần"],
+                "citation":"JWT gồm 3 phần"}]}
+                """);
+        String auth = "Bearer " + ownerToken;
+        var created = mockMvc.perform(post("/api/quizzes/generate").header(HttpHeaders.AUTHORIZATION, auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new GenerateQuizRequest(document.getId(), null, 1, true))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.questions[0].options").isEmpty())
+                .andExpect(jsonPath("$.questions[0].acceptedAnswers").doesNotExist()).andReturn();
+        String id = objectMapper.readTree(created.getResponse().getContentAsByteArray()).get("id").asText();
+        var submitted = mockMvc.perform(post("/api/quizzes/{id}/submit", id).header(HttpHeaders.AUTHORIZATION, auth)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"answers":{"0":"BA   phần"}}
+                                """))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.score").value(1)).andReturn();
+        String attempt = objectMapper.readTree(submitted.getResponse().getContentAsByteArray()).get("attemptId").asText();
+        mockMvc.perform(get("/api/quizzes/{id}/attempts/{attempt}", id, attempt)
+                        .header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(jsonPath("$.results[0].writtenAnswer").value("BA   phần"))
+                .andExpect(jsonPath("$.results[0].acceptedAnswers[0]").value("3"));
+    }
+
+    @Test
     void generatesFiftyQuestionsAcrossBatches() throws Exception {
         var counter = new java.util.concurrent.atomic.AtomicInteger();
         when(llmClient.completeJson(anyString(), anyString())).thenAnswer(invocation -> {
@@ -256,7 +282,7 @@ class QuizControllerTest {
                 .andExpect(status().isNotFound());
 
         // Submit 1 correct (index 0 -> option 1), 1 wrong (index 1 -> option 0)
-        SubmitQuizRequest submitReq = new SubmitQuizRequest(Map.of(0, 1, 1, 0));
+        SubmitQuizRequest submitReq = new SubmitQuizRequest(Map.of(0, "1", 1, "0"));
         MvcResult submitRes = mockMvc.perform(post("/api/quizzes/{id}/submit", quizId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken)
                         .contentType(MediaType.APPLICATION_JSON)

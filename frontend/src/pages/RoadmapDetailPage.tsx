@@ -14,7 +14,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api, getApiErrorMessage } from '../lib/api';
+import { generateQuiz } from '../features/quizzes/quizzesApi';
+import { getApiErrorMessage } from '../lib/api';
 import {
   deleteRoadmap,
   exportRoadmap,
@@ -28,6 +29,7 @@ export function RoadmapDetailPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
+  const [shortAnswer, setShortAnswer] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [questionCount, setQuestionCount] = useState<number>(10);
   const [generatingModuleId, setGeneratingModuleId] = useState<string | null>(null);
@@ -75,10 +77,7 @@ export function RoadmapDetailPage() {
   });
 
   const generateQuizMutation = useMutation({
-    mutationFn: async (payload: { documentId: string; moduleId: string; numQuestions: number }) => {
-      const { data } = await api.post<{ id: string }>('/quizzes/generate', payload);
-      return data;
-    },
+    mutationFn: generateQuiz,
     onSuccess: (quiz) => {
       setGeneratingModuleId(null);
       queryClient.invalidateQueries({ queryKey: ['quizzes'] });
@@ -86,7 +85,7 @@ export function RoadmapDetailPage() {
     },
     onError: (err) => {
       setGeneratingModuleId(null);
-      setActionError(getApiErrorMessage(err, 'Không thể tạo bài trắc nghiệm cho chương này.'));
+      setActionError(getApiErrorMessage(err, 'Không thể tạo bài kiểm tra cho chương này.'));
     },
   });
 
@@ -255,12 +254,23 @@ export function RoadmapDetailPage() {
       )}
 
       {/* Quiz Count Selector + Timeline / Accordion Modules */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-base font-bold text-slate-900">
           Danh sách chương học ({roadmap.modules.length})
         </h2>
-        <div className="flex items-center gap-2 text-xs text-slate-600">
-          <label htmlFor="quiz-count-select">Số câu khi tạo trắc nghiệm:</label>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+          <label className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-700">
+            Dạng bài
+            <select
+              value={shortAnswer ? 'written' : 'choice'}
+              onChange={(event) => setShortAnswer(event.target.value === 'written')}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            >
+              <option value="choice">Trắc nghiệm</option>
+              <option value="written">Tự luận ngắn (điền đáp án)</option>
+            </select>
+          </label>
+          <label htmlFor="quiz-count-select">Số câu</label>
           <select
             id="quiz-count-select"
             value={questionCount}
@@ -379,6 +389,7 @@ export function RoadmapDetailPage() {
                             documentId: roadmap.documentId,
                             moduleId: mod.id,
                             numQuestions: questionCount,
+                            shortAnswer,
                           });
                         }}
                         className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 disabled:opacity-60"
@@ -390,8 +401,8 @@ export function RoadmapDetailPage() {
                         )}
                         <span>
                           {isGeneratingQuiz
-                            ? 'AI đang sinh bài trắc nghiệm...'
-                            : 'Tạo bài trắc nghiệm cho chương này'}
+                            ? 'AI đang sinh bài kiểm tra...'
+                            : 'Tạo bài kiểm tra cho chương này'}
                         </span>
                       </button>
                     </div>

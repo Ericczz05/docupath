@@ -59,7 +59,9 @@ public record QuizDtos() {
             int correctIndex,
             boolean correct,
             String explanation,
-            String citation
+            String citation,
+            String writtenAnswer,
+            List<String> acceptedAnswers
     ) {
     }
 

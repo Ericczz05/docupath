@@ -46,7 +46,7 @@ export function QuizDetailPage() {
 
   const [viewMode, setViewMode] = useState<'all' | 'single'>('all');
   const [currentIdx, setCurrentIdx] = useState(0);
-  const [answers, setAnswers] = useState<Record<number, number>>({});
+  const [answers, setAnswers] = useState<Record<number, number | string>>({});
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [result, setResult] = useState<QuizSubmitResponse | null>(null);
   const [exportingFormat, setExportingFormat] = useState<'pdf' | 'docx' | null>(null);
@@ -124,7 +124,7 @@ export function QuizDetailPage() {
     },
     onError: (err) => {
       setConfirmDelete(false);
-      setActionError(getApiErrorMessage(err, 'Không thể xóa bài trắc nghiệm.'));
+      setActionError(getApiErrorMessage(err, 'Không thể xóa bài kiểm tra.'));
     },
   });
 
@@ -160,7 +160,7 @@ export function QuizDetailPage() {
     return (
       <div className="flex items-center justify-center gap-2 py-16 text-sm text-slate-500">
         <Loader2 className="h-5 w-5 animate-spin text-indigo-600" />
-        <span>Đang tải đề trắc nghiệm...</span>
+        <span>Đang tải đề kiểm tra...</span>
       </div>
     );
   }
@@ -173,10 +173,10 @@ export function QuizDetailPage() {
           className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>Quay lại danh sách bài trắc nghiệm</span>
+          <span>Quay lại danh sách bài kiểm tra</span>
         </Link>
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {getApiErrorMessage(quizQuery.error, 'Không tìm thấy bài trắc nghiệm.')}
+          {getApiErrorMessage(quizQuery.error, 'Không tìm thấy bài kiểm tra.')}
         </div>
       </div>
     );
@@ -192,6 +192,31 @@ export function QuizDetailPage() {
       </p>
       <h3 className="mt-1.5 text-base font-semibold text-slate-900">{q.question}</h3>
       <div className="mt-4 space-y-2.5">
+        {q.options.length === 0 && (
+          <label className="block text-sm font-medium text-slate-700">
+            Câu trả lời của bạn
+            <textarea
+              rows={2}
+              maxLength={500}
+              disabled={submitMutation.isPending}
+              value={answers[q.index] ?? ''}
+              placeholder="Nhập từ, cụm từ hoặc con số"
+              className="mt-2 block w-full rounded-lg border border-slate-300 p-3 font-normal focus:border-indigo-500"
+              onChange={(event) => {
+                const value = event.target.value;
+                setAnswers((previous) => {
+                  const next = { ...previous };
+                  if (value.trim()) next[q.index] = value;
+                  else delete next[q.index];
+                  return next;
+                });
+              }}
+            />
+            <span className="text-xs font-normal text-slate-500">
+              Đáp án được so khớp với mẫu, bỏ qua chữ hoa và khoảng trắng thừa.
+            </span>
+          </label>
+        )}
         {q.options.map((opt, optIdx) => {
           const selected = answers[q.index] === optIdx;
           return (
@@ -227,7 +252,7 @@ export function QuizDetailPage() {
         className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-slate-900"
       >
         <ArrowLeft className="h-4 w-4" />
-        <span>Danh sách bài trắc nghiệm</span>
+        <span>Danh sách bài kiểm tra</span>
       </Link>
 
       {/* Header + Timer + Export Controls */}
@@ -321,7 +346,7 @@ export function QuizDetailPage() {
                 type="button"
                 onClick={() => setConfirmDelete(true)}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
-                title="Xóa bài trắc nghiệm"
+                title="Xóa bài kiểm tra"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 <span>Xóa</span>
@@ -394,12 +419,20 @@ export function QuizDetailPage() {
                   ) : (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700">
                       <XCircle className="h-3.5 w-3.5" />
-                      {item.selectedIndex === null ? 'Bỏ trống' : 'Chưa đúng'}
+                      {item.selectedIndex === null && !item.writtenAnswer ? 'Bỏ trống' : 'Chưa đúng'}
                     </span>
                   )}
                 </div>
 
                 <div className="mt-4 space-y-2">
+                  {item.acceptedAnswers?.length ? (
+                    <div className="space-y-2 break-words text-sm">
+                      <p>Bạn trả lời: {item.writtenAnswer || 'Bỏ trống'}</p>
+                      <p className="font-medium text-emerald-800">
+                        Đáp án được chấp nhận: {item.acceptedAnswers.join(' / ')}
+                      </p>
+                    </div>
+                  ) : null}
                   {item.options.map((opt, optIdx) => {
                     const isCorrectOpt = optIdx === item.correctIndex;
                     const isWrongSelected = optIdx === item.selectedIndex && !isCorrectOpt;

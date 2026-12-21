@@ -14,8 +14,13 @@ public record GenerateQuizRequest(
 
         @Min(value = 1, message = "Số câu hỏi tối thiểu là 1")
         @Max(value = 50, message = "Số câu hỏi tối đa là 50")
-        Integer numQuestions
+        Integer numQuestions,
+        boolean shortAnswer
 ) {
+    public GenerateQuizRequest(UUID documentId, UUID moduleId, Integer numQuestions) {
+        this(documentId, moduleId, numQuestions, false);
+    }
+
     public int resolvedNumQuestions() {
         return numQuestions == null ? 5 : numQuestions;
     }
