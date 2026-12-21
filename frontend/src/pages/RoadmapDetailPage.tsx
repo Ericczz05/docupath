@@ -11,10 +11,12 @@ import {
   Download,
   FileText,
   Loader2,
+  Trash2,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, getApiErrorMessage } from '../lib/api';
 import {
+  deleteRoadmap,
   exportRoadmap,
   getRoadmap,
   toggleRoadmapModule,
@@ -30,7 +32,20 @@ export function RoadmapDetailPage() {
   const [questionCount, setQuestionCount] = useState<number>(5);
   const [generatingModuleId, setGeneratingModuleId] = useState<string | null>(null);
   const [exportingFormat, setExportingFormat] = useState<'pdf' | 'docx' | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteRoadmap(id!),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['roadmaps'] });
+      navigate('/roadmaps', { replace: true });
+    },
+    onError: (err) => {
+      setConfirmDelete(false);
+      setActionError(getApiErrorMessage(err, 'Không thể xóa lộ trình học.'));
+    },
+  });
 
   const roadmapQuery = useQuery({
     queryKey: ['roadmaps', id],
@@ -180,6 +195,36 @@ export function RoadmapDetailPage() {
               )}
               <span>Xuất Word</span>
             </button>
+            {confirmDelete ? (
+              <div className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5">
+                <button
+                  type="button"
+                  disabled={deleteMutation.isPending}
+                  onClick={() => deleteMutation.mutate()}
+                  className="text-xs font-semibold text-red-700 hover:text-red-800 disabled:opacity-50"
+                >
+                  {deleteMutation.isPending ? 'Đang xóa...' : 'Xác nhận xóa'}
+                </button>
+                <span className="text-red-300">|</span>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  className="text-xs font-medium text-slate-600 hover:text-slate-800"
+                >
+                  Hủy
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                title="Xóa lộ trình"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Xóa</span>
+              </button>
+            )}
           </div>
         </div>
 

@@ -32,3 +32,7 @@ export async function exportRoadmap(
   );
   triggerBlobDownload(response.data, response.headers['content-type'], filename);
 }
+
+export async function deleteRoadmap(id: string): Promise<void> {
+  await api.delete(`/roadmaps/${id}`);
+}

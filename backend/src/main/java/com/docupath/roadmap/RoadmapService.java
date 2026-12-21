@@ -155,6 +155,13 @@ public class RoadmapService {
     }
 
     @Transactional
+    public void delete(UUID roadmapId, UUID userId) {
+        Roadmap roadmap = roadmapRepository.findByIdAndUserId(roadmapId, userId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy lộ trình học"));
+        roadmapRepository.delete(roadmap);
+    }
+
+    @Transactional
     public ModuleToggleResponse toggleModule(UUID moduleId, UUID userId) {
         RoadmapModule module = getOwnedModule(moduleId, userId);
         module.setCompleted(!module.isCompleted());
