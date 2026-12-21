@@ -107,6 +107,42 @@ class QuizControllerTest {
     }
 
     @Test
+    void replacesInvalidQuestionsAndRejectsAnIncompleteQuiz() throws Exception {
+        String invalid = """
+                {"questions": [
+                  {"question": "Thiếu đáp án", "options": ["Một", "Hai", "Ba", "Bốn"]},
+                  {"question": "Lệch đáp án", "options": ["Một", "", "Ba", "Bốn"], "correctIndex": 2}
+                ]}
+                """;
+        String valid = """
+                {"questions": [
+                  {"question": "JWT gồm mấy phần?", "options": ["Một", "Hai", "Ba", "Bốn"], "correctIndex": 2}
+                ]}
+                """;
+        String auth = "Bearer " + ownerToken;
+        String request = objectMapper.writeValueAsString(new GenerateQuizRequest(document.getId(), null, 1));
+        when(llmClient.completeJson(anyString(), anyString())).thenReturn(invalid, invalid, invalid, valid);
+
+        mockMvc.perform(post("/api/quizzes/generate").header(HttpHeaders.AUTHORIZATION, auth)
+                        .contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isBadGateway());
+        mockMvc.perform(get("/api/quizzes").header(HttpHeaders.AUTHORIZATION, auth))
+                .andExpect(jsonPath("$.length()").value(0));
+
+        MvcResult result = mockMvc.perform(post("/api/quizzes/generate").header(HttpHeaders.AUTHORIZATION, auth)
+                        .contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.questions.length()").value(1))
+                .andExpect(jsonPath("$.questions[0].question").value("JWT gồm mấy phần?"))
+                .andReturn();
+        String quizId = objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+        mockMvc.perform(post("/api/quizzes/{id}/submit", quizId).header(HttpHeaders.AUTHORIZATION, auth)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"answers\":{\"0\":2}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.score").value(1));
+    }
+
+    @Test
     void generateGradePersistAttemptAndExportPdfDocx() throws Exception {
         String aiJson = """
                 {

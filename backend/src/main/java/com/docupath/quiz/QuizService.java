@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -84,23 +85,41 @@ public class QuizService {
         User owner = userRepository.findById(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Tài khoản không tồn tại"));
 
+        int requestedCount = request.resolvedNumQuestions();
         String rawJson = llmClient.completeJson(
                 promptTemplates.quizSystemPrompt(),
                 promptTemplates.quizUserPrompt(
                         document.getOriginalName(),
                         moduleFocus,
-                        request.resolvedNumQuestions(),
+                        requestedCount,
                         document.getExtractedText()
                 )
         );
 
         GeneratedQuizPayload payload = aiJsonParser.parse(rawJson, GeneratedQuizPayload.class);
-        List<QuizQuestion> normalizedQuestions = normalizeQuestions(payload);
+        List<QuizQuestion> normalizedQuestions = new ArrayList<>(requestedCount);
+        addValidQuestions(payload, normalizedQuestions, requestedCount);
+        if (normalizedQuestions.size() < requestedCount) {
+            String retryPrompt = promptTemplates.quizUserPrompt(
+                    document.getOriginalName(), moduleFocus,
+                    requestedCount - normalizedQuestions.size(), document.getExtractedText()
+            );
+            if (!normalizedQuestions.isEmpty()) {
+                retryPrompt += "\nDo not repeat these accepted question stems:\n"
+                        + String.join("\n", normalizedQuestions.stream().map(QuizQuestion::question).toList());
+            }
+            String retryJson = llmClient.completeJson(promptTemplates.quizSystemPrompt(), retryPrompt);
+            addValidQuestions(aiJsonParser.parse(retryJson, GeneratedQuizPayload.class), normalizedQuestions, requestedCount);
+        }
+        if (normalizedQuestions.size() < requestedCount) {
+            throw new ApiException(HttpStatus.BAD_GATEWAY,
+                    "AI không tạo đủ câu hỏi trắc nghiệm hợp lệ. Vui lòng thử lại");
+        }
 
         String fallbackTitle = module != null
                 ? "Trắc nghiệm: " + module.getTitle()
                 : "Trắc nghiệm: " + document.getOriginalName();
-        String title = (payload.title() == null || payload.title().isBlank())
+        String title = (payload == null || payload.title() == null || payload.title().isBlank())
                 ? fallbackTitle
                 : truncate(payload.title().trim(), 255);
 
@@ -273,48 +292,43 @@ public class QuizService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy bài trắc nghiệm"));
     }
 
-    private List<QuizQuestion> normalizeQuestions(GeneratedQuizPayload payload) {
-        if (payload == null || payload.questions() == null || payload.questions().isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_GATEWAY, "AI không sinh được câu hỏi trắc nghiệm hợp lệ");
+    private void addValidQuestions(GeneratedQuizPayload payload, List<QuizQuestion> questions, int requestedCount) {
+        if (payload == null || payload.questions() == null) {
+            return;
         }
 
-        List<QuizQuestion> normalized = new ArrayList<>();
-        int index = 0;
         for (GeneratedQuestionPayload item : payload.questions()) {
+            if (questions.size() == requestedCount) {
+                break;
+            }
             if (item == null
                     || item.question() == null
                     || item.question().isBlank()
                     || item.options() == null
-                    || item.options().size() < 2) {
+                    || item.options().size() != 4
+                    || item.options().stream().anyMatch(opt -> opt == null || opt.isBlank())
+                    || item.correctIndex() == null
+                    || item.correctIndex() < 0
+                    || item.correctIndex() >= item.options().size()) {
                 continue;
             }
             List<String> cleanOptions = item.options().stream()
-                    .filter(opt -> opt != null && !opt.isBlank())
                     .map(String::trim)
-                    .limit(4)
                     .toList();
-            if (cleanOptions.size() < 2) {
+            String question = item.question().trim();
+            if (cleanOptions.stream().map(opt -> opt.toLowerCase(Locale.ROOT)).distinct().count() != 4
+                    || questions.stream().anyMatch(saved -> saved.question().equalsIgnoreCase(question))) {
                 continue;
             }
-            int correctIdx = (item.correctIndex() != null
-                    && item.correctIndex() >= 0
-                    && item.correctIndex() < cleanOptions.size())
-                    ? item.correctIndex()
-                    : 0;
-            normalized.add(new QuizQuestion(
-                    index++,
-                    item.question().trim(),
+            questions.add(new QuizQuestion(
+                    questions.size(),
+                    question,
                     cleanOptions,
-                    correctIdx,
+                    item.correctIndex(),
                     item.explanation() == null ? "" : item.explanation().trim(),
                     item.citation() == null ? "" : item.citation().trim()
             ));
         }
-
-        if (normalized.isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_GATEWAY, "AI không sinh được câu hỏi hợp lệ có đủ phương án trả lời");
-        }
-        return normalized;
     }
 
     private QuizDtos.QuizDetailResponse toDetailResponse(Quiz quiz, List<QuizAttempt> attempts) {
