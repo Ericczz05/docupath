@@ -1,0 +1,101 @@
+import { useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { listDocuments } from '../features/documents/documentsApi';
+import { lessons, type Lesson } from '../features/english/lessons';
+import { WordGame } from '../features/english/WordGame';
+import { api, getApiErrorMessage } from '../lib/api';
+
+const field = 'max-w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
+const action = 'rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
+
+function Practice({ lesson }: { lesson: Lesson }) {
+  const [activity, setActivity] = useState('Đọc song ngữ');
+  const activities = ['Đọc song ngữ', 'Chọn nghĩa đúng'];
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="mb-5 flex flex-wrap gap-2 border-b pb-4">
+        {activities.map(name => (
+          <button key={name} aria-pressed={activity === name} onClick={() => setActivity(name)}
+            className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 aria-pressed:bg-indigo-50 aria-pressed:text-indigo-700">
+            {name}
+          </button>
+        ))}
+      </div>
+      {activity === 'Đọc song ngữ' && (
+        <>
+          <div className="grid gap-5 leading-7 md:grid-cols-2">
+            <p lang="en">{lesson.english}</p>
+            <p className="text-slate-600">{lesson.vietnamese}</p>
+          </div>
+          <h2 className="mb-3 mt-6 font-bold">Từ vựng trong bài</h2>
+          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {lesson.words.map(word => (
+              <div className="rounded-xl bg-slate-50 p-3" key={word.term}>
+                <dt lang="en" className="font-semibold text-indigo-800">{word.term}</dt>
+                <dd className="text-sm text-slate-600">{word.meaning}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      )}
+      {activity === 'Chọn nghĩa đúng' && <WordGame words={lesson.words} />}
+    </section>
+  );
+}
+
+export function EnglishPage() {
+  const [fromDocument, setFromDocument] = useState(false);
+  const [topic, setTopic] = useState(0);
+  const [id, setId] = useState('');
+  const documents = useQuery({ queryKey: ['documents'], queryFn: listDocuments, enabled: fromDocument });
+  const available = documents.data?.filter(doc => doc.status === 'EXTRACTED') ?? [];
+  const selected = available.find(doc => doc.id === id) ?? available[0];
+  const generate = useMutation({
+    mutationFn: async (documentId: string) => {
+      const response = await api.post<Lesson>('/english/documents/' + documentId);
+      return response.data;
+    },
+  });
+  const lesson = fromDocument
+    ? (selected && generate.variables === selected.id ? generate.data : undefined)
+    : lessons[topic];
+
+  return (
+    <div className="space-y-5 text-slate-900">
+      <h1 className="text-2xl font-bold tracking-tight">Học tiếng Anh</h1>
+      <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
+        {['Học độc lập', 'Từ tài liệu'].map((label, index) => (
+          <button key={label} onClick={() => setFromDocument(index === 1)}
+            aria-pressed={fromDocument === (index === 1)}
+            className="rounded-lg px-4 py-2 text-sm font-semibold aria-pressed:bg-white aria-pressed:text-indigo-700 aria-pressed:shadow-sm">
+            {label}
+          </button>
+        ))}
+      </div>
+      {!fromDocument ? (
+        <label className="flex flex-wrap items-center gap-3 text-sm font-medium">
+          Chủ đề
+          <select className={field} value={topic} onChange={event => setTopic(Number(event.target.value))}>
+            {lessons.map((item, i) => <option value={i} key={item.title}>{item.title}</option>)}
+          </select>
+        </label>
+      ) : documents.isPending ? <p>Đang tải tài liệu…</p>
+        : documents.isError ? <button className={action} onClick={() => documents.refetch()}>Tải lại tài liệu</button>
+        : !selected ? <Link className="block text-indigo-700 underline" to="/documents">Tải tài liệu có văn bản để tạo bài học</Link>
+        : (
+          <div className="flex flex-wrap items-center gap-3">
+            <select className={field} aria-label="Tài liệu" value={selected.id} disabled={generate.isPending}
+              onChange={event => { setId(event.target.value); generate.reset(); }}>
+              {available.map(doc => <option value={doc.id} key={doc.id}>{doc.originalName}</option>)}
+            </select>
+            <button className={action} disabled={generate.isPending} onClick={() => generate.mutate(selected.id)}>
+              {generate.isPending ? 'Đang tạo bài…' : 'Tạo bài học bằng AI'}
+            </button>
+            {generate.isError && <p role="alert" className="text-red-700">{getApiErrorMessage(generate.error)}</p>}
+          </div>
+        )}
+      {lesson && <Practice key={fromDocument ? selected.id : topic} lesson={lesson} />}
+    </div>
+  );
+}

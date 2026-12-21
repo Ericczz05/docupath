@@ -4,6 +4,7 @@ import {
   ClipboardCheck,
   FileText,
   LogOut,
+  Languages,
   Map,
   Menu,
   X,
@@ -15,6 +16,7 @@ const NAV_ITEMS = [
   { to: '/documents', label: 'Tài liệu', icon: FileText },
   { to: '/roadmaps', label: 'Lộ trình học', icon: Map },
   { to: '/quizzes', label: 'Bài kiểm tra', icon: ClipboardCheck },
+  { to: '/english', label: 'Học tiếng Anh', icon: Languages },
 ] as const;
 
 function getInitials(fullName: string): string {

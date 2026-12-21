@@ -3,6 +3,7 @@ import { AppLayout } from './components/AppLayout';
 import { AuthProvider } from './features/auth/AuthContext';
 import { GuestRoute, ProtectedRoute } from './features/auth/RouteGuards';
 import { DocumentsPage } from './pages/DocumentsPage';
+import { EnglishPage } from './pages/EnglishPage';
 import { LoginPage } from './pages/LoginPage';
 import { QuizDetailPage } from './pages/QuizDetailPage';
 import { QuizzesListPage } from './pages/QuizzesListPage';
@@ -23,6 +24,7 @@ export function App() {
           <Route element={<ProtectedRoute />}>
             <Route element={<AppLayout />}>
               <Route path="/documents" element={<DocumentsPage />} />
+              <Route path="/english" element={<EnglishPage />} />
               <Route path="/roadmaps" element={<RoadmapsListPage />} />
               <Route path="/roadmaps/:id" element={<RoadmapDetailPage />} />
               <Route path="/quizzes" element={<QuizzesListPage />} />
