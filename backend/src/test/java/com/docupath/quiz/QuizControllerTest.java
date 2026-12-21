@@ -8,6 +8,9 @@ import com.docupath.document.Document;
 import com.docupath.document.DocumentFileType;
 import com.docupath.document.DocumentRepository;
 import com.docupath.document.DocumentStatus;
+import com.docupath.roadmap.Roadmap;
+import com.docupath.roadmap.RoadmapModule;
+import com.docupath.roadmap.RoadmapRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.pdfbox.Loader;
@@ -65,6 +68,9 @@ class QuizControllerTest {
     private QuizAttemptRepository attemptRepository;
 
     @Autowired
+    private RoadmapRepository roadmapRepository;
+
+    @Autowired
     private JwtService jwtService;
 
     @MockBean
@@ -116,7 +122,8 @@ class QuizControllerTest {
                 """;
         String valid = """
                 {"questions": [
-                  {"question": "JWT gồm mấy phần?", "options": ["Một", "Hai", "Ba", "Bốn"], "correctIndex": 2}
+                  {"question": "JWT gồm mấy phần?", "options": ["Một", "Hai", "Ba", "Bốn"], "correctIndex": 2,
+                   "citation": "JWT gồm 3 phần"}
                 ]}
                 """;
         String auth = "Bearer " + ownerToken;
@@ -140,6 +147,48 @@ class QuizControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"answers\":{\"0\":2}}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.score").value(1));
+    }
+
+    @Test
+    void generatesModuleQuizFromItsChapterAndRejectsAnOutOfChapterQuote() throws Exception {
+        String before = "Câu này chỉ nằm ở chương đầu.";
+        String target = "Chỉ mục bitmap hỗ trợ truy vấn phân tích.";
+        String after = "Câu này chỉ nằm ở chương cuối.";
+        document.setExtractedText("Chương 1: Mở đầu\n" + before + "\n" + "Nội dung mở đầu. ".repeat(2_000)
+                + "\nChương 2: Chỉ mục\n" + target + "\nChương 3: Phụ lục\n" + after);
+        document = documentRepository.save(document);
+        Roadmap roadmap = Roadmap.builder()
+                .title("Cơ sở dữ liệu").user(document.getUser()).document(document).build();
+        RoadmapModule module = RoadmapModule.builder().title("Chỉ mục").orderIndex(1)
+                .keyTopics("[\"bitmap\"]").build();
+        roadmap.addModule(module);
+        roadmapRepository.save(roadmap);
+
+        String aiJson = """
+                {"questions": [
+                  {"question": "Loại chỉ mục nào hỗ trợ truy vấn phân tích?",
+                   "options": ["Bitmap", "Hash", "B-tree", "Không có"], "correctIndex": 0, "citation": "%s"}
+                ]}
+                """;
+        when(llmClient.completeJson(anyString(), anyString())).thenAnswer(invocation -> {
+            assertThat(invocation.<String>getArgument(1)).contains(target).doesNotContain(before, after);
+            return aiJson.formatted(before);
+        }).thenAnswer(invocation -> {
+            assertThat(invocation.<String>getArgument(1)).contains(target).doesNotContain(before, after);
+            return aiJson.formatted(target);
+        });
+
+        String auth = "Bearer " + ownerToken;
+        String request = objectMapper.writeValueAsString(new GenerateQuizRequest(document.getId(), module.getId(), 1));
+        MvcResult result = mockMvc.perform(post("/api/quizzes/generate").header(HttpHeaders.AUTHORIZATION, auth)
+                        .contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String quizId = objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asText();
+        mockMvc.perform(post("/api/quizzes/{id}/submit", quizId).header(HttpHeaders.AUTHORIZATION, auth)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"answers\":{\"0\":0}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.results[0].citation").value(target));
     }
 
     @Test

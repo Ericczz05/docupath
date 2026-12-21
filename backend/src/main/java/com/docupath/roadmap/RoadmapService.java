@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -257,7 +258,7 @@ public class RoadmapService {
                 module.getOrderIndex(),
                 module.getTitle(),
                 module.getDescription(),
-                readTopicsJson(module.getKeyTopics()),
+                getModuleTopics(module),
                 module.getEstimatedHours(),
                 module.isCompleted()
         );
@@ -278,12 +279,14 @@ public class RoadmapService {
         }
     }
 
-    private List<String> readTopicsJson(String raw) {
+    public List<String> getModuleTopics(RoadmapModule module) {
+        String raw = module.getKeyTopics();
         if (raw == null || raw.isBlank()) {
             return List.of();
         }
         try {
-            return objectMapper.readValue(raw, STRING_LIST_TYPE);
+            List<String> topics = objectMapper.readValue(raw, STRING_LIST_TYPE);
+            return topics == null ? List.of() : topics.stream().filter(Objects::nonNull).toList();
         } catch (JsonProcessingException ex) {
             return List.of();
         }

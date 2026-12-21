@@ -2,10 +2,12 @@ package com.docupath.ai;
 
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 @Component
 public class AiPromptTemplates {
 
-    private static final int MAX_CONTEXT_CHARS = 28_000;
+    private static final String PASSAGE_SEPARATOR = "\n\n[Next source passage]\n\n";
 
     public String roadmapSystemPrompt() {
         return """
@@ -38,12 +40,12 @@ public class AiPromptTemplates {
                 Document name: %s
                 Target learner level: %s
 
-                Source content:
+                Source passages in document order. Passages may skip intervening text:
                 ---
                 %s
                 ---
                 Generate the learning roadmap JSON now.
-                """.formatted(documentName, targetLevel, truncate(extractedText));
+                """.formatted(documentName, targetLevel, String.join(PASSAGE_SEPARATOR, DocumentContext.overview(extractedText)));
     }
 
     public String quizSystemPrompt() {
@@ -59,7 +61,7 @@ public class AiPromptTemplates {
                       "options": ["Option A", "Option B", "Option C", "Option D"],
                       "correctIndex": 0,
                       "explanation": "Concise explanation of why the correct option is right",
-                      "citation": "Short verbatim excerpt or section reference from the source text"
+                      "citation": "Short verbatim excerpt from a single supplied source passage"
                     }
                   ]
                 }
@@ -68,13 +70,14 @@ public class AiPromptTemplates {
                 - Every question must have exactly 4 distinct options and correctIndex in 0..3.
                 - Never include option letters like "A." inside the options strings; provide clean option text.
                 - Every explanation and citation must come directly from the provided content.
+                - Quote the citation exactly, without adding quotation marks, ellipses or a section reference.
                 """;
     }
 
-    public String quizUserPrompt(String documentName, String moduleFocus, int numQuestions, String extractedText) {
+    public String quizUserPrompt(String documentName, String moduleFocus, int numQuestions, List<String> passages) {
         String focusSection = (moduleFocus == null || moduleFocus.isBlank())
                 ? "Cover key concepts across the entire document."
-                : "Focus specifically on this module/chapter: " + moduleFocus;
+                : "Use only source material that directly supports this module/chapter: " + moduleFocus;
 
         return """
                 Document name: %s
@@ -86,17 +89,6 @@ public class AiPromptTemplates {
                 %s
                 ---
                 Generate exactly %d multiple-choice questions in the required JSON format now.
-                """.formatted(documentName, numQuestions, focusSection, truncate(extractedText), numQuestions);
-    }
-
-    private String truncate(String text) {
-        if (text == null) {
-            return "";
-        }
-        String trimmed = text.trim();
-        if (trimmed.length() <= MAX_CONTEXT_CHARS) {
-            return trimmed;
-        }
-        return trimmed.substring(0, MAX_CONTEXT_CHARS) + "\n[... nội dung được rút gọn do vượt giới hạn ngữ cảnh ...]";
+                """.formatted(documentName, numQuestions, focusSection, String.join(PASSAGE_SEPARATOR, passages), numQuestions);
     }
 }

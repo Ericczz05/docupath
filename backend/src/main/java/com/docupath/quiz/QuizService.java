@@ -2,6 +2,7 @@ package com.docupath.quiz;
 
 import com.docupath.ai.AiJsonParser;
 import com.docupath.ai.AiPromptTemplates;
+import com.docupath.ai.DocumentContext;
 import com.docupath.ai.LlmClient;
 import com.docupath.auth.User;
 import com.docupath.auth.UserRepository;
@@ -70,16 +71,24 @@ public class QuizService {
 
         RoadmapModule module = null;
         String moduleFocus = null;
+        List<String> passages;
         if (request.moduleId() != null) {
             module = roadmapService.getOwnedModule(request.moduleId(), userId);
             if (!module.getRoadmap().getDocument().getId().equals(document.getId())) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "Chương học không thuộc tài liệu đã chọn");
             }
-            moduleFocus = "Chương " + module.getOrderIndex() + ": " + module.getTitle()
-                    + (module.getDescription() != null && !module.getDescription().isBlank()
-                    ? " — " + module.getDescription() : "")
-                    + (module.getKeyTopics() != null && !module.getKeyTopics().isBlank()
-                    ? " | Key topics: " + module.getKeyTopics() : "");
+            List<String> topics = roadmapService.getModuleTopics(module);
+            moduleFocus = module.getTitle();
+            if (!topics.isEmpty()) {
+                moduleFocus += " | Key topics: " + String.join(", ", topics);
+            }
+            passages = DocumentContext.forChapter(document.getExtractedText(), module.getTitle(), topics);
+            if (passages.isEmpty()) {
+                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Không tìm thấy nội dung phù hợp với chương này trong tài liệu");
+            }
+        } else {
+            passages = DocumentContext.overview(document.getExtractedText());
         }
 
         User owner = userRepository.findById(userId)
@@ -92,24 +101,25 @@ public class QuizService {
                         document.getOriginalName(),
                         moduleFocus,
                         requestedCount,
-                        document.getExtractedText()
+                        passages
                 )
         );
 
         GeneratedQuizPayload payload = aiJsonParser.parse(rawJson, GeneratedQuizPayload.class);
         List<QuizQuestion> normalizedQuestions = new ArrayList<>(requestedCount);
-        addValidQuestions(payload, normalizedQuestions, requestedCount);
+        addValidQuestions(payload, normalizedQuestions, requestedCount, passages);
         if (normalizedQuestions.size() < requestedCount) {
             String retryPrompt = promptTemplates.quizUserPrompt(
                     document.getOriginalName(), moduleFocus,
-                    requestedCount - normalizedQuestions.size(), document.getExtractedText()
+                    requestedCount - normalizedQuestions.size(), passages
             );
             if (!normalizedQuestions.isEmpty()) {
                 retryPrompt += "\nDo not repeat these accepted question stems:\n"
                         + String.join("\n", normalizedQuestions.stream().map(QuizQuestion::question).toList());
             }
             String retryJson = llmClient.completeJson(promptTemplates.quizSystemPrompt(), retryPrompt);
-            addValidQuestions(aiJsonParser.parse(retryJson, GeneratedQuizPayload.class), normalizedQuestions, requestedCount);
+            addValidQuestions(aiJsonParser.parse(retryJson, GeneratedQuizPayload.class),
+                    normalizedQuestions, requestedCount, passages);
         }
         if (normalizedQuestions.size() < requestedCount) {
             throw new ApiException(HttpStatus.BAD_GATEWAY,
@@ -292,7 +302,8 @@ public class QuizService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "Không tìm thấy bài trắc nghiệm"));
     }
 
-    private void addValidQuestions(GeneratedQuizPayload payload, List<QuizQuestion> questions, int requestedCount) {
+    private void addValidQuestions(GeneratedQuizPayload payload, List<QuizQuestion> questions,
+                                   int requestedCount, List<String> passages) {
         if (payload == null || payload.questions() == null) {
             return;
         }
@@ -309,7 +320,8 @@ public class QuizService {
                     || item.options().stream().anyMatch(opt -> opt == null || opt.isBlank())
                     || item.correctIndex() == null
                     || item.correctIndex() < 0
-                    || item.correctIndex() >= item.options().size()) {
+                    || item.correctIndex() >= item.options().size()
+                    || !DocumentContext.containsQuote(passages, item.citation())) {
                 continue;
             }
             List<String> cleanOptions = item.options().stream()
@@ -326,7 +338,7 @@ public class QuizService {
                     cleanOptions,
                     item.correctIndex(),
                     item.explanation() == null ? "" : item.explanation().trim(),
-                    item.citation() == null ? "" : item.citation().trim()
+                    item.citation().trim()
             ));
         }
     }
