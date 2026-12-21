@@ -329,7 +329,7 @@ export function DocumentsPage() {
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <div className="flex shrink-0 flex-wrap items-center gap-2 lg:max-w-sm lg:justify-end">
                     <button
                       type="button"
                       disabled={isBusy || doc.status !== 'EXTRACTED'}
@@ -371,23 +371,30 @@ export function DocumentsPage() {
                     </button>
 
                     {confirmDeleteId === doc.id ? (
-                      <div className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1">
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => handleRowAction(doc, 'delete')}
-                          className="text-xs font-semibold text-red-700 hover:text-red-800"
-                        >
-                          Xóa
-                        </button>
-                        <span className="text-red-300">|</span>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="text-xs font-medium text-slate-600 hover:text-slate-800"
-                        >
-                          Hủy
-                        </button>
+                      <div className="w-full max-w-xs rounded-lg border border-red-200 bg-red-50 p-3">
+                        <p id={`delete-warning-${doc.id}`} role="alert" className="text-xs text-red-800">
+                          Xóa tài liệu sẽ xóa cả lộ trình, bài trắc nghiệm và lịch sử làm bài liên quan. Thao tác này không thể hoàn tác.
+                        </p>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            autoFocus
+                            disabled={isBusy}
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="rounded-md border border-red-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-red-50 disabled:opacity-50"
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleRowAction(doc, 'delete')}
+                            aria-describedby={`delete-warning-${doc.id}`}
+                            className="rounded-md bg-red-700 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                          >
+                            {isBusy ? 'Đang xử lý…' : 'Xác nhận xóa'}
+                          </button>
+                        </div>
                       </div>
                     ) : (
                       <button
