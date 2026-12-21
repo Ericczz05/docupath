@@ -4,14 +4,16 @@ import { Link } from 'react-router-dom';
 import { listDocuments } from '../features/documents/documentsApi';
 import { lessons, type Lesson } from '../features/english/lessons';
 import { WordGame } from '../features/english/WordGame';
+import { Dictation } from '../features/english/Dictation';
 import { api, getApiErrorMessage } from '../lib/api';
 
 const field = 'max-w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
 const action = 'rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
 
-function Practice({ lesson }: { lesson: Lesson }) {
-  const [activity, setActivity] = useState('Đọc song ngữ');
+function Practice({ lesson, audio }: { lesson: Lesson; audio?: string }) {
+  const [activity, setActivity] = useState(audio ? 'Nghe chép chính tả' : 'Đọc song ngữ');
   const activities = ['Đọc song ngữ', 'Chọn nghĩa đúng'];
+  if (audio) activities.unshift('Nghe chép chính tả');
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="mb-5 flex flex-wrap gap-2 border-b pb-4">
@@ -39,7 +41,10 @@ function Practice({ lesson }: { lesson: Lesson }) {
           </dl>
         </>
       )}
-      {activity === 'Chọn nghĩa đúng' && <WordGame words={lesson.words} />}
+      {audio && <div hidden={activity !== 'Nghe chép chính tả'}>
+        <Dictation audio={audio} text={lesson.english} />
+      </div>}
+      <div hidden={activity !== 'Chọn nghĩa đúng'}><WordGame words={lesson.words} /></div>
     </section>
   );
 }
@@ -95,7 +100,8 @@ export function EnglishPage() {
             {generate.isError && <p role="alert" className="text-red-700">{getApiErrorMessage(generate.error)}</p>}
           </div>
         )}
-      {lesson && <Practice key={fromDocument ? selected.id : topic} lesson={lesson} />}
+      {lesson && <Practice key={fromDocument ? selected.id : topic} lesson={lesson}
+        audio={fromDocument ? undefined : lessons[topic].audio} />}
     </div>
   );
 }
