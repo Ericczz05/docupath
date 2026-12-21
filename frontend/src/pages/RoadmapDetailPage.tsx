@@ -29,7 +29,7 @@ export function RoadmapDetailPage() {
   const queryClient = useQueryClient();
 
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
-  const [questionCount, setQuestionCount] = useState<number>(5);
+  const [questionCount, setQuestionCount] = useState<number>(10);
   const [generatingModuleId, setGeneratingModuleId] = useState<string | null>(null);
   const [exportingFormat, setExportingFormat] = useState<'pdf' | 'docx' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -267,9 +267,9 @@ export function RoadmapDetailPage() {
             onChange={(e) => setQuestionCount(Number(e.target.value))}
             className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-medium text-slate-800"
           >
-            <option value={5}>5 câu</option>
             <option value={10}>10 câu</option>
-            <option value={15}>15 câu</option>
+            <option value={20}>20 câu</option>
+            <option value={50}>50 câu</option>
           </select>
         </div>
       </div>

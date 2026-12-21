@@ -20,7 +20,7 @@ export function QuizzesListPage() {
 
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedDocId, setSelectedDocId] = useState('');
-  const [numQuestions, setNumQuestions] = useState(5);
+  const [numQuestions, setNumQuestions] = useState(10);
   const [createError, setCreateError] = useState<string | null>(null);
 
   const quizzesQuery = useQuery({
@@ -214,10 +214,9 @@ export function QuizzesListPage() {
                   onChange={(e) => setNumQuestions(Number(e.target.value))}
                   className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
                 >
-                  <option value={5}>5 câu</option>
                   <option value={10}>10 câu</option>
-                  <option value={15}>15 câu</option>
                   <option value={20}>20 câu</option>
+                  <option value={50}>50 câu</option>
                 </select>
               </div>
             </div>

@@ -113,6 +113,26 @@ class QuizControllerTest {
     }
 
     @Test
+    void generatesFiftyQuestionsAcrossBatches() throws Exception {
+        var counter = new java.util.concurrent.atomic.AtomicInteger();
+        when(llmClient.completeJson(anyString(), anyString())).thenAnswer(invocation -> {
+            var questions = java.util.stream.IntStream.range(0, 10)
+                    .mapToObj(i -> Map.of("question", "JWT " + counter.incrementAndGet(),
+                            "options", java.util.List.of("A", "B", "C", "D"),
+                            "correctIndex", 2, "citation", "JWT gồm 3 phần"))
+                    .toList();
+            return objectMapper.writeValueAsString(Map.of("questions", questions));
+        });
+        mockMvc.perform(post("/api/quizzes/generate")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new GenerateQuizRequest(document.getId(), null, 50))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.questions.length()").value(50))
+                .andExpect(jsonPath("$.questions[49].index").value(49));
+    }
+
+    @Test
     void replacesInvalidQuestionsAndRejectsAnIncompleteQuiz() throws Exception {
         String invalid = """
                 {"questions": [

@@ -95,31 +95,23 @@ public class QuizService {
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Tài khoản không tồn tại"));
 
         int requestedCount = request.resolvedNumQuestions();
-        String rawJson = llmClient.completeJson(
-                promptTemplates.quizSystemPrompt(),
-                promptTemplates.quizUserPrompt(
-                        document.getOriginalName(),
-                        moduleFocus,
-                        requestedCount,
-                        passages
-                )
-        );
-
-        GeneratedQuizPayload payload = aiJsonParser.parse(rawJson, GeneratedQuizPayload.class);
         List<QuizQuestion> normalizedQuestions = new ArrayList<>(requestedCount);
-        addValidQuestions(payload, normalizedQuestions, requestedCount, passages);
-        if (normalizedQuestions.size() < requestedCount) {
-            String retryPrompt = promptTemplates.quizUserPrompt(
-                    document.getOriginalName(), moduleFocus,
-                    requestedCount - normalizedQuestions.size(), passages
-            );
+        String generatedTitle = null;
+        int maxCalls = Math.ceilDiv(requestedCount, 10) + 1;
+        for (int call = 0; call < maxCalls && normalizedQuestions.size() < requestedCount; call++) {
+            int batchSize = Math.min(10, requestedCount - normalizedQuestions.size());
+            String prompt = promptTemplates.quizUserPrompt(
+                    document.getOriginalName(), moduleFocus, batchSize, passages);
             if (!normalizedQuestions.isEmpty()) {
-                retryPrompt += "\nDo not repeat these accepted question stems:\n"
+                prompt += "\nDo not repeat these accepted question stems:\n"
                         + String.join("\n", normalizedQuestions.stream().map(QuizQuestion::question).toList());
             }
-            String retryJson = llmClient.completeJson(promptTemplates.quizSystemPrompt(), retryPrompt);
-            addValidQuestions(aiJsonParser.parse(retryJson, GeneratedQuizPayload.class),
-                    normalizedQuestions, requestedCount, passages);
+            String json = llmClient.completeJson(promptTemplates.quizSystemPrompt(), prompt);
+            GeneratedQuizPayload payload = aiJsonParser.parse(json, GeneratedQuizPayload.class);
+            if (payload != null && generatedTitle == null) {
+                generatedTitle = payload.title();
+            }
+            addValidQuestions(payload, normalizedQuestions, requestedCount, passages);
         }
         if (normalizedQuestions.size() < requestedCount) {
             throw new ApiException(HttpStatus.BAD_GATEWAY,
@@ -129,9 +121,9 @@ public class QuizService {
         String fallbackTitle = module != null
                 ? "Trắc nghiệm: " + module.getTitle()
                 : "Trắc nghiệm: " + document.getOriginalName();
-        String title = (payload == null || payload.title() == null || payload.title().isBlank())
+        String title = (generatedTitle == null || generatedTitle.isBlank())
                 ? fallbackTitle
-                : truncate(payload.title().trim(), 255);
+                : truncate(generatedTitle.trim(), 255);
 
         Quiz quiz = Quiz.builder()
                 .user(owner)

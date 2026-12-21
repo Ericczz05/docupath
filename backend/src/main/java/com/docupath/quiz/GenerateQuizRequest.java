@@ -13,7 +13,7 @@ public record GenerateQuizRequest(
         UUID moduleId,
 
         @Min(value = 1, message = "Số câu hỏi tối thiểu là 1")
-        @Max(value = 30, message = "Số câu hỏi tối đa là 30")
+        @Max(value = 50, message = "Số câu hỏi tối đa là 50")
         Integer numQuestions
 ) {
     public int resolvedNumQuestions() {
