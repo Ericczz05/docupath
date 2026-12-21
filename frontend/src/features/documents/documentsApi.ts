@@ -3,8 +3,9 @@ import { extractFilename, triggerBlobDownload } from '../../lib/download';
 import type { DocumentItem } from './types';
 
 export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+export const MAX_CONVERT_BYTES = 500 * 1024 * 1024;
 
-export function validateLocalDocumentFile(file: File): string | null {
+function validateLocalFileWithLimit(file: File, maxBytes: number, maxLabel: string): string | null {
   const lower = file.name.toLowerCase();
   if (!lower.endsWith('.pdf') && !lower.endsWith('.docx')) {
     return 'Chỉ hỗ trợ tệp định dạng .pdf và .docx.';
@@ -12,10 +13,18 @@ export function validateLocalDocumentFile(file: File): string | null {
   if (file.size === 0) {
     return 'Tệp rỗng, không thể xử lý.';
   }
-  if (file.size > MAX_UPLOAD_BYTES) {
-    return 'Kích thước tệp vượt quá giới hạn tối đa 15MB.';
+  if (file.size > maxBytes) {
+    return `Kích thước tệp vượt quá giới hạn tối đa ${maxLabel}.`;
   }
   return null;
+}
+
+export function validateLocalDocumentFile(file: File): string | null {
+  return validateLocalFileWithLimit(file, MAX_UPLOAD_BYTES, '15MB');
+}
+
+export function validateLocalConvertFile(file: File): string | null {
+  return validateLocalFileWithLimit(file, MAX_CONVERT_BYTES, '500MB');
 }
 
 export async function listDocuments(): Promise<DocumentItem[]> {

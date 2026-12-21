@@ -21,6 +21,7 @@ import {
   downloadDocument,
   listDocuments,
   uploadDocument,
+  validateLocalConvertFile,
   validateLocalDocumentFile,
 } from '../features/documents/documentsApi';
 import type { DocumentItem } from '../features/documents/types';
@@ -133,7 +134,7 @@ export function DocumentsPage() {
     e.target.value = '';
     if (!file) return;
     setFeedback(null);
-    const error = validateLocalDocumentFile(file);
+    const error = validateLocalConvertFile(file);
     if (error) {
       setFeedback({ type: 'error', text: error });
       return;

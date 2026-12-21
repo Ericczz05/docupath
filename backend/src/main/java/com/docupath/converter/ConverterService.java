@@ -83,7 +83,11 @@ public class ConverterService {
             DocumentFileType expectedType
     ) {
         if (file != null && !file.isEmpty()) {
-            DocumentFileValidator.ValidatedFile validated = fileValidator.validate(file, expectedType);
+            DocumentFileValidator.ValidatedFile validated = fileValidator.validate(
+                    file,
+                    expectedType,
+                    DocumentFileValidator.MAX_CONVERTER_FILE_SIZE_BYTES
+            );
             return new SourcePayload(validated.originalName(), validated.bytes());
         }
         if (documentId != null) {

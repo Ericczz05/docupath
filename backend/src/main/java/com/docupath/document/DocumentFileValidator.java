@@ -17,6 +17,7 @@ import java.util.zip.ZipInputStream;
 public class DocumentFileValidator {
 
     public static final long MAX_FILE_SIZE_BYTES = 15L * 1024 * 1024;
+    public static final long MAX_CONVERTER_FILE_SIZE_BYTES = 500L * 1024 * 1024;
 
     private static final byte[] PDF_MAGIC = "%PDF-".getBytes(StandardCharsets.US_ASCII);
     private static final byte[] ZIP_MAGIC = new byte[]{0x50, 0x4B, 0x03, 0x04};
@@ -36,15 +37,20 @@ public class DocumentFileValidator {
     }
 
     public ValidatedFile validate(MultipartFile file) {
-        return validate(file, null);
+        return validate(file, null, MAX_FILE_SIZE_BYTES);
     }
 
     public ValidatedFile validate(MultipartFile file, DocumentFileType expectedType) {
+        return validate(file, expectedType, MAX_FILE_SIZE_BYTES);
+    }
+
+    public ValidatedFile validate(MultipartFile file, DocumentFileType expectedType, long maxSizeBytes) {
         if (file == null || file.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng chọn tệp để tải lên");
         }
-        if (file.getSize() > MAX_FILE_SIZE_BYTES) {
-            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "Kích thước tệp vượt quá giới hạn tối đa 15MB");
+        long maxMb = Math.max(1, maxSizeBytes / (1024 * 1024));
+        if (file.getSize() > maxSizeBytes) {
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "Kích thước tệp vượt quá giới hạn tối đa " + maxMb + "MB");
         }
 
         String originalName = sanitizeFilename(file.getOriginalFilename());
@@ -63,8 +69,8 @@ public class DocumentFileValidator {
         if (bytes.length == 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Tệp rỗng, không thể xử lý");
         }
-        if (bytes.length > MAX_FILE_SIZE_BYTES) {
-            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "Kích thước tệp vượt quá giới hạn tối đa 15MB");
+        if (bytes.length > maxSizeBytes) {
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "Kích thước tệp vượt quá giới hạn tối đa " + maxMb + "MB");
         }
 
         validateMagicBytes(detectedByExt, bytes);
