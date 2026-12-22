@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { listDocuments } from '../features/documents/documentsApi';
-import { lessons, levelLabels, type Lesson, type LessonLevel } from '../features/english/lessons';
+import { lessons, levelLabels, type Lesson, type LessonLevel, type Word } from '../features/english/lessons';
 import { WordGame } from '../features/english/WordGame';
 import { Dictation } from '../features/english/Dictation';
+import { vocabularyBank } from '../features/english/vocabulary';
 import { api, getApiErrorMessage } from '../lib/api';
 
 const field = 'max-w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
@@ -16,7 +17,7 @@ function anotherTopic(current: number): number {
   return (current + 1 + Math.floor(Math.random() * (lessons.length - 1))) % lessons.length;
 }
 
-function Practice({ lesson, audio }: { lesson: Lesson; audio?: string }) {
+function Practice({ lesson, audio, wordPool }: { lesson: Lesson; audio?: string; wordPool?: Word[] }) {
   const [activity, setActivity] = useState(audio ? 'Nghe chép chính tả' : 'Đọc song ngữ');
   const activities = ['Đọc song ngữ', 'Chọn nghĩa đúng'];
   if (audio) activities.unshift('Nghe chép chính tả');
@@ -50,7 +51,7 @@ function Practice({ lesson, audio }: { lesson: Lesson; audio?: string }) {
       {audio && <div hidden={activity !== 'Nghe chép chính tả'}>
         <Dictation audio={audio} text={lesson.english} />
       </div>}
-      <div hidden={activity !== 'Chọn nghĩa đúng'}><WordGame words={lesson.words} /></div>
+      <div hidden={activity !== 'Chọn nghĩa đúng'}><WordGame words={wordPool ?? lesson.words} /></div>
     </section>
   );
 }
@@ -119,7 +120,8 @@ export function EnglishPage() {
           </div>
         )}
       {lesson && <Practice key={fromDocument ? selected.id : topic} lesson={lesson}
-        audio={fromDocument ? undefined : lessons[topic].audio} />}
+        audio={fromDocument ? undefined : lessons[topic].audio}
+        wordPool={fromDocument ? undefined : vocabularyBank} />}
     </div>
   );
 }

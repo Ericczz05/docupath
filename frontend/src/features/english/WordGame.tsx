@@ -10,9 +10,28 @@ function shuffle<T>(items: T[]) {
   return result;
 }
 
-function makeRound(words: Word[]) {
-  return shuffle(words).map(({ term, meaning }) => {
-    const others = words.filter(word => word.meaning !== meaning).map(word => word.meaning);
+const ROUND_SIZE = 10;
+
+function makeRound(words: Word[], size = ROUND_SIZE) {
+  const seenTerms = new Set<string>();
+  const uniqueWords = words.filter(word => {
+    const key = word.term.trim().toLowerCase();
+    if (!key || !word.meaning.trim() || seenTerms.has(key)) return false;
+    seenTerms.add(key);
+    return true;
+  });
+  const meaningsByKey = new Map<string, string>();
+  for (const word of uniqueWords) {
+    const meaning = word.meaning.trim();
+    const key = meaning.toLowerCase();
+    if (!meaningsByKey.has(key)) meaningsByKey.set(key, meaning);
+  }
+  const allMeanings = [...meaningsByKey.values()];
+
+  return shuffle(uniqueWords).slice(0, Math.min(size, uniqueWords.length)).map((word) => {
+    const term = word.term.trim();
+    const meaning = word.meaning.trim();
+    const others = allMeanings.filter(item => item.toLowerCase() !== meaning.toLowerCase());
     return { term, meaning, choices: shuffle([meaning, ...shuffle(others).slice(0, 3)]) };
   });
 }
