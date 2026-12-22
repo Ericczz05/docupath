@@ -43,9 +43,17 @@ function buildChoices(word: Word, pool: WordPool): string[] {
   return shuffle([word.meaning, ...shuffle(others).slice(0, 3)]);
 }
 
-export function WordGame({ words }: { words: Word[] }) {
+export function WordGame({ words, onCorrect, completed }: {
+  words: Word[]; onCorrect?: (index: number) => void; completed?: string[];
+}) {
   const [pool] = useState(() => buildPool(words));
-  const [deck, setDeck] = useState(() => shuffle(pool.words));
+  const indexOf = (word: Word) => words.findIndex(item => item.term === word.term);
+  const [deck, setDeck] = useState(() => {
+    const items = shuffle(pool.words);
+    if (!completed?.length) return items;
+    const done = (word: Word) => Number(completed.includes('word:' + indexOf(word)));
+    return items.sort((a, b) => done(a) - done(b));
+  });
   const [deckIndex, setDeckIndex] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
   const [answered, setAnswered] = useState(0);
@@ -94,7 +102,10 @@ export function WordGame({ words }: { words: Word[] }) {
                 if (selected) return;
                 setSelected(choice);
                 setAnswered(answered + 1);
-                if (choice === current.meaning) setCorrect(correct + 1);
+                if (choice === current.meaning) {
+                  setCorrect(correct + 1);
+                  onCorrect?.(indexOf(current));
+                }
               }}
               className={'rounded-xl border p-4 font-medium ' + color}>{choice}</button>
           );

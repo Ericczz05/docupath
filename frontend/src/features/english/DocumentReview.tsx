@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, getApiErrorMessage } from '../../lib/api';
 import type { Lesson, Word } from './lessons';
 
-interface Card extends Word {
+export interface Card extends Word {
   id: string;
   dueAt: number;
   days: number;
@@ -12,6 +12,8 @@ interface Card extends Word {
 export interface Deck {
   lesson: Lesson | null;
   cards: Card[];
+  units: { title: string; lesson: Lesson; completed: string[] }[];
+  current: number;
 }
 
 export const deckKey = (id: string) => ['english-deck', id] as const;
@@ -33,6 +35,7 @@ export function DocumentReview({ id, cards, due }: { id: string; cards: Card[]; 
   const client = useQueryClient();
   const [revealed, setRevealed] = useState<string>();
   const review = useMutation({
+    scope: { id: 'study-' + id },
     mutationFn: async ({ cardId, rating }: { cardId: string; rating: string }) =>
       (await api.post<Deck>(deckUrl(id) + '/reviews/' + cardId, null, { params: { rating } })).data,
     onSuccess: deck => {

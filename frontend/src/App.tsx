@@ -1,10 +1,10 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from './components/AppLayout';
 import { AccountPage } from './pages/AccountPage';
 import { AuthProvider } from './features/auth/AuthContext';
 import { GuestRoute, ProtectedRoute } from './features/auth/RouteGuards';
 import { DocumentsPage } from './pages/DocumentsPage';
-import { EnglishPage } from './pages/EnglishPage';
 import { LoginPage } from './pages/LoginPage';
 import { PasswordRecoveryPage } from './pages/PasswordRecoveryPage';
 import { QuizDetailPage } from './pages/QuizDetailPage';
@@ -12,6 +12,8 @@ import { QuizzesListPage } from './pages/QuizzesListPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { RoadmapDetailPage } from './pages/RoadmapDetailPage';
 import { RoadmapsListPage } from './pages/RoadmapsListPage';
+
+const EnglishPage = lazy(() => import('./pages/EnglishPage').then(module => ({ default: module.EnglishPage })));
 
 export function App() {
   return (
@@ -29,7 +31,9 @@ export function App() {
             <Route element={<AppLayout />}>
               <Route path="/account" element={<AccountPage />} />
               <Route path="/documents" element={<DocumentsPage />} />
-              <Route path="/english" element={<EnglishPage />} />
+              <Route path="/english" element={
+                <Suspense fallback={<p>Đang tải bài học…</p>}><EnglishPage /></Suspense>
+              } />
               <Route path="/roadmaps" element={<RoadmapsListPage />} />
               <Route path="/roadmaps/:id" element={<RoadmapDetailPage />} />
               <Route path="/quizzes" element={<QuizzesListPage />} />

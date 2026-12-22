@@ -9,11 +9,13 @@ interface Props {
   arrange: boolean;
   nextPreset?: () => void;
   translation: string;
+  onCorrect?: (index: number) => void;
+  startIndex?: number;
 }
 
 export function SentencePractice(props: Props) {
   const lines = sentences(props.passage, props.translation);
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(props.startIndex ?? 0);
   const [round, setRound] = useState(0);
   if (!lines.length) return <p>Chưa có câu đủ dài để luyện tập.</p>;
   return <div className="mx-auto max-w-3xl space-y-4">
@@ -25,6 +27,7 @@ export function SentencePractice(props: Props) {
       <p className="mt-1 text-lg leading-relaxed">{lines[index].hint ?? props.translation}</p>
     </div>}
     <Question key={round} line={lines[index].line} arrange={props.arrange}
+      onCorrect={() => props.onCorrect?.(index)}
       hint={props.nextPreset ? props.translation : undefined}
       next={() => {
         if (props.nextPreset) props.nextPreset();
@@ -34,8 +37,8 @@ export function SentencePractice(props: Props) {
   </div>;
 }
 
-function Question({ line, arrange, hint, next }: {
-  line: string; arrange: boolean; hint?: string; next: () => void;
+function Question({ line, arrange, hint, next, onCorrect }: {
+  line: string; arrange: boolean; hint?: string; next: () => void; onCorrect: () => void;
 }) {
   const [q] = useState(() => makeQuestion(line));
   const [order, setOrder] = useState<number[]>([]);
@@ -75,7 +78,10 @@ function Question({ line, arrange, hint, next }: {
   return <form className="space-y-4" onSubmit={event => {
     event.preventDefault();
     if (checked) next();
-    else if (ready) setChecked(true);
+    else if (ready) {
+      setChecked(true);
+      if (correct) onCorrect();
+    }
   }}>
     {arrange ? <>
       <p>Kéo từ vào ô trên hoặc bấm từng từ để ghép câu. Thả lên một từ để chèn trước nó.</p>
