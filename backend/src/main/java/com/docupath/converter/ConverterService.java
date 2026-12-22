@@ -33,9 +33,9 @@ public class ConverterService {
     public record ConvertedFile(String fileName, String contentType, byte[] content) {
     }
 
-    public ConvertedFile pdfToDocx(UUID userId, MultipartFile file, UUID documentId) {
+    public ConvertedFile pdfToDocx(UUID userId, MultipartFile file, UUID documentId, boolean preserveLayout) {
         SourcePayload source = resolveSource(userId, file, documentId, DocumentFileType.PDF);
-        byte[] docxBytes = PdfWordWriter.convert(source.bytes());
+        byte[] docxBytes = preserveLayout ? PdfPageWriter.convert(source.bytes()) : PdfWordWriter.convert(source.bytes());
         return new ConvertedFile(
                 replaceExtension(source.originalName(), ".docx"),
                 DocumentFileType.DOCX.getContentType(),

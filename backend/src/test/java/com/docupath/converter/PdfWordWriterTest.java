@@ -15,6 +15,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class PdfWordWriterTest {
     @Test
+    void preservesBlankAndRotatedPagesAsPictures() throws Exception {
+        try (var pdf = new PDDocument(); var bytes = new ByteArrayOutputStream()) {
+            var box = new org.apache.pdfbox.pdmodel.common.PDRectangle(120, 200);
+            pdf.addPage(new PDPage(box));
+            var rotated = new PDPage(box);
+            rotated.setRotation(90);
+            pdf.addPage(rotated);
+            pdf.save(bytes);
+            try (var word = new XWPFDocument(new ByteArrayInputStream(PdfPageWriter.convert(bytes.toByteArray())))) {
+                assertThat(word.getParagraphs()).hasSize(2);
+                assertThat(word.getAllPictures()).hasSize(2);
+                assertThat(word.getDocument().getBody().getSectPr().getPgSz().getW().toString()).isEqualTo("4000");
+            }
+        }
+    }
+
+    @Test
     void mapsEmbeddedVietnameseAndTexFontsToUnicode() {
         var heading = PdfWordWriter.Style.fromFont("DQOTSO+VnNimbusSansL-BoldItalic", 16);
         assertThat(heading.family()).isEqualTo("Arial");

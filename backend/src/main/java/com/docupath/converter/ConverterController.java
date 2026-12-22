@@ -28,9 +28,10 @@ public class ConverterController {
     public ResponseEntity<byte[]> pdfToDocx(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestPart(value = "file", required = false) MultipartFile file,
+            @RequestParam(defaultValue = "false") boolean preserveLayout,
             @RequestParam(value = "documentId", required = false) UUID documentId
     ) {
-        ConverterService.ConvertedFile result = converterService.pdfToDocx(principal.id(), file, documentId);
+        ConverterService.ConvertedFile result = converterService.pdfToDocx(principal.id(), file, documentId, preserveLayout);
         return buildFileResponse(result);
     }
 
