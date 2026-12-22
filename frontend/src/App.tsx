@@ -5,6 +5,7 @@ import { GuestRoute, ProtectedRoute } from './features/auth/RouteGuards';
 import { DocumentsPage } from './pages/DocumentsPage';
 import { EnglishPage } from './pages/EnglishPage';
 import { LoginPage } from './pages/LoginPage';
+import { PasswordRecoveryPage } from './pages/PasswordRecoveryPage';
 import { QuizDetailPage } from './pages/QuizDetailPage';
 import { QuizzesListPage } from './pages/QuizzesListPage';
 import { RegisterPage } from './pages/RegisterPage';
@@ -16,6 +17,8 @@ export function App() {
     <BrowserRouter>
       <AuthProvider>
         <Routes>
+          <Route path="/forgot-password" element={<PasswordRecoveryPage key="forgot" />} />
+          <Route path="/reset-password" element={<PasswordRecoveryPage key="reset" />} />
           <Route element={<GuestRoute />}>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />

@@ -75,9 +75,10 @@ export function LoginPage() {
             </div>
 
             <div>
-              <label htmlFor="login-password" className="block text-sm font-medium text-slate-700">
-                Mật khẩu
-              </label>
+              <div className="flex items-center justify-between text-sm font-medium text-slate-700">
+                <label htmlFor="login-password">Mật khẩu</label>
+                <Link to="/forgot-password" className="text-indigo-600 hover:underline">Quên mật khẩu?</Link>
+              </div>
               <div className="relative mt-1.5">
                 <input
                   id="login-password"
