@@ -21,6 +21,7 @@ import java.util.Map;
 @Service
 public class OpenAiCompatibleLlmClient implements LlmClient {
 
+    private static final int MAX_ATTEMPTS = 3;
     private final RestClient restClient;
     private final String apiKey;
     private final String model;
@@ -77,14 +78,7 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
         );
 
         try {
-            JsonNode response = restClient.post()
-                    .uri("/chat/completions")
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .accept(MediaType.APPLICATION_JSON)
-                    .body(body)
-                    .retrieve()
-                    .body(JsonNode.class);
+            JsonNode response = requestCompletion(body);
 
             if (response == null
                     || !response.has("choices")
@@ -96,7 +90,10 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
         } catch (ApiException ex) {
             throw ex;
         } catch (RestClientResponseException ex) {
-            log.error("LLM API returned HTTP {}: {}", ex.getStatusCode().value(), ex.getResponseBodyAsString());
+            log.error("LLM API returned HTTP {}", ex.getStatusCode().value());
+            if (ex.getStatusCode().value() == 503) {
+                throw unavailable();
+            }
             throw new ApiException(
                     HttpStatus.BAD_GATEWAY,
                     "Dịch vụ AI trả về lỗi (HTTP " + ex.getStatusCode().value() + "). Vui lòng kiểm tra AI_API_KEY và AI_MODEL"
@@ -105,5 +102,37 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
             log.error("LLM API connection error: {}", ex.getMessage());
             throw new ApiException(HttpStatus.GATEWAY_TIMEOUT, "Không thể kết nối hoặc quá thời gian chờ dịch vụ AI");
         }
+    }
+
+    private JsonNode requestCompletion(Map<String, Object> body) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return restClient.post()
+                        .uri("/chat/completions")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .accept(MediaType.APPLICATION_JSON)
+                        .body(body)
+                        .retrieve()
+                        .body(JsonNode.class);
+            } catch (RestClientResponseException ex) {
+                if (ex.getStatusCode().value() != 503 || attempt >= MAX_ATTEMPTS) {
+                    throw ex;
+                }
+                long delay = 1L << attempt;
+                log.warn("LLM HTTP 503, retrying in {}s (attempt {}/{})", delay, attempt + 1, MAX_ATTEMPTS);
+                try {
+                    Thread.sleep(Duration.ofSeconds(delay));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw unavailable();
+                }
+            }
+        }
+    }
+
+    private ApiException unavailable() {
+        return new ApiException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Dịch vụ AI tạm thời không khả dụng (HTTP 503). Vui lòng thử lại sau ít phút.");
     }
 }
