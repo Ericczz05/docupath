@@ -39,6 +39,7 @@ public class JwtService {
         return Jwts.builder()
                 .subject(user.getId().toString())
                 .claim("email", user.getEmail())
+                .claim("session", user.getSessionVersion() == null ? null : user.getSessionVersion().toString())
                 .issuedAt(now)
                 .expiration(expiry)
                 .signWith(signingKey)
@@ -46,13 +47,23 @@ public class JwtService {
     }
 
     public Optional<UUID> extractUserIdIfValid(String token) {
+        return parseSession(token).map(Session::id);
+    }
+
+    record Session(UUID id, String version) {
+        boolean matches(User user) {
+            return java.util.Objects.equals(version, java.util.Objects.toString(user.getSessionVersion(), null));
+        }
+    }
+
+    Optional<Session> parseSession(String token) {
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(signingKey)
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();
-            return Optional.of(UUID.fromString(claims.getSubject()));
+            return Optional.of(new Session(UUID.fromString(claims.getSubject()), claims.get("session", String.class)));
         } catch (JwtException | IllegalArgumentException ex) {
             return Optional.empty();
         }

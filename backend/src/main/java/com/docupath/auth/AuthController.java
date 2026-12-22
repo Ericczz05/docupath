@@ -17,6 +17,27 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final PasswordResetService resets;
+
+    record ForgotPassword(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Email
+                          @jakarta.validation.constraints.Size(max = 255) String email) {}
+
+    record ResetPassword(@jakarta.validation.constraints.Pattern(regexp = "[a-f0-9]{64}")
+                         @jakarta.validation.constraints.NotNull String token,
+                         @jakarta.validation.constraints.NotBlank
+                         @jakarta.validation.constraints.Size(min = 8, max = 100) String password) {}
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<Void> forgot(@Valid @RequestBody ForgotPassword request) {
+        resets.send(request.email());
+        return ResponseEntity.accepted().build();
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<Void> reset(@Valid @RequestBody ResetPassword request) {
+        resets.reset(request.token(), request.password());
+        return ResponseEntity.noContent().build();
+    }
 
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {

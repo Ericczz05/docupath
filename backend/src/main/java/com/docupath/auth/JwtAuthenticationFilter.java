@@ -35,8 +35,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 && authHeader.startsWith(BEARER_PREFIX)
                 && SecurityContextHolder.getContext().getAuthentication() == null) {
             String token = authHeader.substring(BEARER_PREFIX.length()).trim();
-            jwtService.extractUserIdIfValid(token)
-                    .flatMap(userRepository::findById)
+            jwtService.parseSession(token)
+                    .flatMap(session -> userRepository.findById(session.id()).filter(session::matches))
                     .ifPresent(user -> {
                         UserPrincipal principal = UserPrincipal.from(user);
                         UsernamePasswordAuthenticationToken authentication =

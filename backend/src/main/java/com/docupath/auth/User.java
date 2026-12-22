@@ -35,6 +35,13 @@ public class User {
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
 
+    private UUID sessionVersion;
+
+    @Column(unique = true, length = 64)
+    private String resetDigest;
+
+    private Instant resetExpiresAt;
+
     @Column(name = "full_name", nullable = false, length = 150)
     private String fullName;
 

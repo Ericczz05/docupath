@@ -23,6 +23,37 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class AuthControllerTest {
 
+    @org.springframework.boot.test.mock.mockito.MockBean
+    private org.springframework.mail.javamail.JavaMailSender mail;
+
+    @Test
+    void resetsOnceAndInvalidatesOldSessions() throws Exception {
+        String email = "reset@example.test";
+        var registration = new RegisterRequest(email, "Before123", "Test");
+        var response = mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(registration)))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        String jwt = objectMapper.readTree(response.getContentAsByteArray()).get("accessToken").asText();
+        mockMvc.perform(post("/api/auth/forgot-password").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(java.util.Map.of("email", email))))
+                .andExpect(status().isAccepted());
+        var capture = org.mockito.ArgumentCaptor.forClass(org.springframework.mail.SimpleMailMessage.class);
+        org.mockito.Mockito.verify(mail, org.mockito.Mockito.timeout(5000)).send(capture.capture());
+        org.awaitility.Awaitility.await().until(() ->
+                userRepository.findByEmailIgnoreCase(email).orElseThrow().getResetDigest() != null);
+        String token = capture.getValue().getText().split("#")[1].substring(0, 64);
+        byte[] body = objectMapper.writeValueAsBytes(java.util.Map.of("token", token, "password", "After1234"));
+        mockMvc.perform(post("/api/auth/reset-password").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(post("/api/auth/reset-password").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + jwt))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(new LoginRequest(email, "After1234"))))
+                .andExpect(status().isOk());
+    }
+
     @Autowired
     private MockMvc mockMvc;
 
