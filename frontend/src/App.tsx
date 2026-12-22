@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from './components/AppLayout';
+import { AccountPage } from './pages/AccountPage';
 import { AuthProvider } from './features/auth/AuthContext';
 import { GuestRoute, ProtectedRoute } from './features/auth/RouteGuards';
 import { DocumentsPage } from './pages/DocumentsPage';
@@ -26,6 +27,7 @@ export function App() {
 
           <Route element={<ProtectedRoute />}>
             <Route element={<AppLayout />}>
+              <Route path="/account" element={<AccountPage />} />
               <Route path="/documents" element={<DocumentsPage />} />
               <Route path="/english" element={<EnglishPage />} />
               <Route path="/roadmaps" element={<RoadmapsListPage />} />

@@ -7,6 +7,7 @@ import {
   Languages,
   Map,
   Menu,
+  UserRound,
   X,
 } from 'lucide-react';
 import { NavLink, Outlet } from 'react-router-dom';
@@ -17,6 +18,7 @@ const NAV_ITEMS = [
   { to: '/roadmaps', label: 'Lộ trình học', icon: Map },
   { to: '/quizzes', label: 'Bài kiểm tra', icon: ClipboardCheck },
   { to: '/english', label: 'Học tiếng Anh', icon: Languages },
+  { to: '/account', label: 'Tài khoản', icon: UserRound },
 ] as const;
 
 function getInitials(fullName: string): string {
@@ -76,7 +78,8 @@ export function AppLayout() {
 
       <div className="border-t border-slate-200 p-3">
         {user && (
-          <div className="mb-2 flex items-center gap-3 rounded-lg px-2 py-2">
+          <NavLink to="/account" onClick={() => setMobileMenuOpen(false)}
+            className="mb-2 flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-slate-50">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-700">
               {getInitials(user.fullName)}
             </div>
@@ -84,7 +87,7 @@ export function AppLayout() {
               <p className="truncate text-sm font-semibold text-slate-900">{user.fullName}</p>
               <p className="truncate text-xs text-slate-500">{user.email}</p>
             </div>
-          </div>
+          </NavLink>
         )}
         <button
           type="button"

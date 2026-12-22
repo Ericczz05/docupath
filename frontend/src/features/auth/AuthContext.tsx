@@ -17,7 +17,7 @@ interface AuthContextValue {
   logout: () => void;
 }
 
-const AUTH_ME_KEY = ['auth', 'me'] as const;
+export const AUTH_ME_KEY = ['auth', 'me'] as const;
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 

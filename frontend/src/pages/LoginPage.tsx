@@ -7,6 +7,7 @@ import { loginRequest } from '../features/auth/authApi';
 import { getApiErrorMessage } from '../lib/api';
 
 interface LocationState {
+  accountMessage?: string;
   from?: { pathname: string };
 }
 
@@ -19,7 +20,8 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  const redirectTo = (location.state as LocationState | null)?.from?.pathname || '/documents';
+  const state = location.state as LocationState | null;
+  const redirectTo = state?.from?.pathname || '/documents';
 
   const mutation = useMutation({
     mutationFn: loginRequest,
@@ -48,6 +50,9 @@ export function LoginPage() {
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          {state?.accountMessage && <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
+            {state.accountMessage}
+          </p>}
           <form onSubmit={handleSubmit} className="space-y-4">
             {mutation.isError && (
               <div
