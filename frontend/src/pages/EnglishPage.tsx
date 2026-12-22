@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { listDocuments } from '../features/documents/documentsApi';
 import { lessons, levelLabels, type Lesson, type LessonLevel, type Word } from '../features/english/lessons';
 import { WordGame } from '../features/english/WordGame';
 import { Dictation } from '../features/english/Dictation';
 import { SentencePractice } from '../features/english/SentencePractice';
+import { DocumentReview, deckKey, deckUrl, useDueCards, type Deck } from '../features/english/DocumentReview';
 import { vocabularyBank } from '../features/english/vocabulary';
 import { api, getApiErrorMessage } from '../lib/api';
 
@@ -18,22 +19,27 @@ function anotherSentenceIndex(total: number, current: number): number {
   return (current + 1 + Math.floor(Math.random() * (total - 1))) % total;
 }
 
-function Practice({ lesson, audio, wordPool, nextPreset }: {
+function Practice({ lesson, audio, wordPool, nextPreset, documentId, deck }: {
   lesson: Lesson; audio?: string; wordPool?: Word[]; nextPreset?: () => void;
+  documentId?: string; deck?: Deck;
 }) {
+  const due = useDueCards(deck?.cards ?? []);
   const [activity, setActivity] = useState(audio ? 'Nghe chép chính tả' : 'Đọc song ngữ');
   const activities = ['Đọc song ngữ', 'Chọn nghĩa đúng', 'Điền từ còn thiếu', 'Sắp xếp câu'];
   if (audio) activities.unshift('Nghe chép chính tả');
+  if (documentId) activities.push('Ôn tập thông minh');
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="mb-5 flex flex-wrap gap-2 border-b pb-4">
         {activities.map(name => (
           <button key={name} aria-pressed={activity === name} onClick={() => setActivity(name)}
             className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 aria-pressed:bg-indigo-50 aria-pressed:text-indigo-700">
-            {name}
+            {name}{name === 'Ôn tập thông minh' && <span className="ml-2 rounded-full bg-indigo-100 px-2 text-indigo-800">{due.length}</span>}
           </button>
         ))}
       </div>
+      {activity === 'Ôn tập thông minh' && documentId && deck &&
+        <DocumentReview id={documentId} cards={deck.cards} due={due} />}
       {activity === 'Đọc song ngữ' && (
         <>
           <div className="grid gap-5 leading-7 md:grid-cols-2">
@@ -73,17 +79,23 @@ export function EnglishPage() {
   const documents = useQuery({ queryKey: ['documents'], queryFn: listDocuments, enabled: fromDocument });
   const available = documents.data?.filter(doc => doc.status === 'EXTRACTED') ?? [];
   const selected = available.find(doc => doc.id === id) ?? available[0];
+  const client = useQueryClient();
+  const documentId = fromDocument ? selected?.id : undefined;
+  const study = useQuery({
+    queryKey: deckKey(documentId ?? ''),
+    enabled: !!documentId,
+    queryFn: async () => (await api.get<Deck>(deckUrl(documentId!))).data,
+    refetchOnWindowFocus: true,
+  });
   const generate = useMutation({
-    mutationFn: async (documentId: string) => {
-      const response = await api.post<Lesson>('/english/documents/' + documentId);
-      return response.data;
-    },
+    mutationFn: (id: string) => api.post<Lesson>(deckUrl(id)),
+    onSuccess: (_, id) => client.invalidateQueries({ queryKey: deckKey(id) }),
   });
   const preset = lessons[topic];
   const sentence = preset.sentences[sentenceIndex] ?? preset.sentences[0];
   const nextPreset = () => setSentenceIndex(current => anotherSentenceIndex(preset.sentences.length, current));
   const lesson = fromDocument
-    ? (selected && generate.variables === selected.id ? generate.data : undefined)
+    ? study.data?.lesson
     : { english: sentence.english, vietnamese: sentence.vietnamese, words: preset.words };
 
   function changeTopic(nextTopic: number) {
@@ -132,13 +144,18 @@ export function EnglishPage() {
               onChange={event => { setId(event.target.value); generate.reset(); }}>
               {available.map(doc => <option value={doc.id} key={doc.id}>{doc.originalName}</option>)}
             </select>
-            <button className={action} disabled={generate.isPending} onClick={() => generate.mutate(selected.id)}>
-              {generate.isPending ? 'Đang tạo bài…' : 'Tạo bài học bằng AI'}
+            <button className={action} disabled={generate.isPending || study.isPending} onClick={() => generate.mutate(selected.id)}>
+              {generate.isPending ? 'Đang tạo bài…' : study.isPending ? 'Đang tải bài…' :
+                study.data?.lesson ? 'Tạo bài mới · Giữ lịch ôn' : 'Tạo bài học bằng AI'}
             </button>
+            {study.isError && <button className="text-red-700 underline" onClick={() => study.refetch()}>
+              Không tải được bài đã lưu. Thử lại
+            </button>}
             {generate.isError && <p role="alert" className="text-red-700">{getApiErrorMessage(generate.error)}</p>}
           </div>
         )}
-      {lesson && <Practice key={fromDocument ? selected.id : preset.id} lesson={lesson}
+      {lesson && <Practice key={documentId ? documentId + lesson.english : preset.id} lesson={lesson}
+        documentId={documentId} deck={study.data}
         audio={fromDocument ? undefined : sentence.audio}
         nextPreset={fromDocument ? undefined : nextPreset}
         wordPool={fromDocument ? undefined : vocabularyBank} />}
