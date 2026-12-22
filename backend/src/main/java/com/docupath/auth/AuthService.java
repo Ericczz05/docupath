@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Locale;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 @Service
@@ -18,6 +19,41 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+
+    private User lockUser(UUID id) {
+        return userRepository.findLockedById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "Tài khoản không tồn tại"));
+    }
+
+    @Transactional
+    public UserResponse updateProfile(UUID id, String fullName) {
+        User user = lockUser(id);
+        user.setFullName(fullName.strip());
+        return UserResponse.from(user);
+    }
+
+    @Transactional
+    public void changePassword(UUID id, String currentPassword, String newPassword) {
+        User user = lockUser(id);
+        if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Mật khẩu hiện tại không đúng.");
+        }
+        if (newPassword.equals(currentPassword)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Hãy chọn mật khẩu khác mật khẩu hiện tại.");
+        }
+        if (newPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Mật khẩu quá dài, vui lòng dùng tối đa 72 byte UTF-8.");
+        }
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setResetDigest(null);
+        user.setResetExpiresAt(null);
+        user.setSessionVersion(UUID.randomUUID());
+    }
+
+    @Transactional
+    public void logoutAll(UUID id) {
+        lockUser(id).setSessionVersion(UUID.randomUUID());
+    }
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {

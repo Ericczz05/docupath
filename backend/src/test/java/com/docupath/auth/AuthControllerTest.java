@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -66,6 +67,45 @@ class AuthControllerTest {
     @BeforeEach
     void setUp() {
         userRepository.deleteAll();
+    }
+
+    @Test
+    void managesOwnProfileAndRevokesSessions() throws Exception {
+        String email = "profile@example.test";
+        var registration = new RegisterRequest(email, "Before123", "Test");
+        var response = mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(registration)))
+                .andExpect(status().isCreated()).andReturn().getResponse();
+        String bearer = "Bearer " + objectMapper.readTree(response.getContentAsByteArray()).get("accessToken").asText();
+        mockMvc.perform(patch("/api/auth/me").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"Test\"}")).andExpect(status().isUnauthorized());
+        mockMvc.perform(patch("/api/auth/me").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"fullName\":\"  \"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(patch("/api/auth/me").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"fullName\":\"  Minh Anh  \"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.fullName").value("Minh Anh"))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
+        for (var invalid : java.util.List.of(new AuthController.PasswordChange("wrong", "After1234"),
+                new AuthController.PasswordChange("Before123", "Before123"),
+                new AuthController.PasswordChange("Before123", "short"))) {
+            mockMvc.perform(post("/api/auth/change-password").header(HttpHeaders.AUTHORIZATION, bearer)
+                            .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(invalid)))
+                    .andExpect(status().isBadRequest());
+        }
+        mockMvc.perform(post("/api/auth/change-password").header(HttpHeaders.AUTHORIZATION, bearer)
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsBytes(
+                                new AuthController.PasswordChange("Before123", "After1234"))))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, bearer)).andExpect(status().isUnauthorized());
+        var login = mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(new LoginRequest(email, "After1234"))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.user.fullName").value("Minh Anh"))
+                .andReturn().getResponse();
+        String fresh = "Bearer " + objectMapper.readTree(login.getContentAsByteArray()).get("accessToken").asText();
+        mockMvc.perform(post("/api/auth/logout-all").header(HttpHeaders.AUTHORIZATION, fresh))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/auth/me").header(HttpHeaders.AUTHORIZATION, fresh)).andExpect(status().isUnauthorized());
     }
 
     @Test
