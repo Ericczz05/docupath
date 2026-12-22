@@ -12,7 +12,7 @@ DocuPath biến tài liệu PDF và Word thành lộ trình học, bài trắc n
 | Lộ trình | Tạo lộ trình theo chương, đánh dấu nội dung đã học, theo dõi tiến độ và xuất PDF hoặc DOCX. |
 | Trắc nghiệm | Tạo đề từ tài liệu, nộp bài, xem điểm, giải thích, trích dẫn và lịch sử làm bài. |
 | Tiếng Anh | Luyện với 600 câu có sẵn hoặc tạo nhiều bài học từ tài liệu cá nhân. Tra cứu từ và ôn tập cách quãng. |
-| Tài khoản | Đăng ký, đăng nhập, sửa họ tên, đổi hoặc đặt lại mật khẩu qua email và đăng xuất mọi thiết bị. |
+| Tài khoản | Quản lý hồ sơ cá nhân, đổi hoặc đặt lại mật khẩu qua email và đăng xuất mọi thiết bị. |
 
 ## Học tiếng Anh
 
@@ -31,11 +31,13 @@ Chọn một trong 12 chủ đề từ A1 đến B2. Mỗi chủ đề có 50 c�
 3. Chọn một bài hoặc bấm **Tiếp tục học**. Mỗi bài có ba dạng luyện tập gồm chọn nghĩa, điền từ và sắp xếp câu.
 4. Bấm **Ôn tập hôm nay** để xem các thẻ đến hạn. Khi tạo thêm bài, ứng dụng giữ lại bài cũ và lịch ôn.
 
+Chọn **Đổi tài liệu** để chuyển giữa các tài liệu đã trích xuất. Bảng tổng quan hiển thị số bài, số từ và số thẻ đến hạn của tài liệu đang chọn. Khi trả lời đúng, tiến độ được lưu tự động.
+
 Tiến độ mỗi bài là tỷ lệ bài tập đã trả lời đúng. Mỗi từ hoặc câu chỉ được tính một lần trong từng dạng bài. Tiến độ tài liệu là trung bình phần trăm của các bài nên có thể giảm khi thêm bài mới.
 
 ### Sổ tay
 
-Sổ tay tự tổng hợp từ vựng theo tài liệu. Tìm theo từ tiếng Anh hoặc nghĩa tiếng Việt, lọc **Chỉ từ cần ôn** và xem thời điểm ôn tiếp theo. Sau khi xem nghĩa, người học tự đánh giá để ứng dụng lên lịch.
+Tab **Sổ tay** tổng hợp từ vựng theo tài liệu đang chọn. Tìm theo từ tiếng Anh hoặc nghĩa tiếng Việt, lọc **Chỉ từ cần ôn** và xem thời điểm ôn tiếp theo. Mở **Ôn tập hôm nay** để xem nghĩa và tự đánh giá, giúp ứng dụng lên lịch ôn tiếp theo.
 
 | Mức đánh giá | Chưa nhớ | Khó | Nhớ | Dễ |
 | --- | --- | --- | --- | --- |
@@ -65,7 +67,7 @@ cd docupath
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Cập nhật [các biến mẫu](.env.example) trong tệp `.env` ở thư mục gốc. Giữ tệp này ngoài Git.
+Điền cấu hình vào tệp `.env` ở thư mục gốc theo [các biến mẫu](.env.example). Giữ tệp này ngoài Git.
 
 | Biến | Cách thiết lập |
 | --- | --- |
@@ -93,6 +95,8 @@ Docker Compose chạy các dịch vụ hạ tầng và dịch cục bộ. Chạy
 Có thể bỏ `--profile local-mail` nếu không cần thử email. Khi dùng máy chủ thư khác, cấu hình SMTP theo [application.yml](backend/src/main/resources/application.yml).
 
 ### 3. Chạy backend
+
+Chuyển Word sang PDF và kiểm thử chức năng này cần LibreOffice Writer. Thêm `soffice` vào PATH hoặc đặt biến môi trường hệ thống `LIBREOFFICE_PATH` trỏ đến tệp thực thi trước khi chạy backend.
 
 ```powershell
 cd backend
