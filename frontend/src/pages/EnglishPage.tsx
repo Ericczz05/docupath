@@ -11,6 +11,11 @@ const field = 'max-w-full rounded-lg border border-slate-300 bg-white px-3 py-2 
 const action = 'rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
 const LEVELS: LessonLevel[] = ['A1', 'A2', 'B1', 'B2'];
 
+function anotherTopic(current: number): number {
+  if (lessons.length < 2) return current;
+  return (current + 1 + Math.floor(Math.random() * (lessons.length - 1))) % lessons.length;
+}
+
 function Practice({ lesson, audio }: { lesson: Lesson; audio?: string }) {
   const [activity, setActivity] = useState(audio ? 'Nghe chép chính tả' : 'Đọc song ngữ');
   const activities = ['Đọc song ngữ', 'Chọn nghĩa đúng'];
@@ -52,7 +57,7 @@ function Practice({ lesson, audio }: { lesson: Lesson; audio?: string }) {
 
 export function EnglishPage() {
   const [fromDocument, setFromDocument] = useState(false);
-  const [topic, setTopic] = useState(0);
+  const [topic, setTopic] = useState(() => Math.floor(Math.random() * lessons.length));
   const [id, setId] = useState('');
   const documents = useQuery({ queryKey: ['documents'], queryFn: listDocuments, enabled: fromDocument });
   const available = documents.data?.filter(doc => doc.status === 'EXTRACTED') ?? [];
@@ -80,17 +85,24 @@ export function EnglishPage() {
         ))}
       </div>
       {!fromDocument ? (
-        <label className="flex flex-wrap items-center gap-3 text-sm font-medium">
-          Chủ đề
-          <select className={field} value={topic} onChange={event => setTopic(Number(event.target.value))}>
-            {LEVELS.map(level => (
-              <optgroup key={level} label={`Trình độ ${level} · ${levelLabels[level]}`}>
-                {lessons.map((item, i) => item.level === level
-                  && <option value={i} key={item.id}>{item.title}</option>)}
-              </optgroup>
-            ))}
-          </select>
-        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex flex-wrap items-center gap-3 text-sm font-medium">
+            Chủ đề
+            <select className={field} value={topic} onChange={event => setTopic(Number(event.target.value))}>
+              {LEVELS.map(level => (
+                <optgroup key={level} label={`Trình độ ${level} · ${levelLabels[level]}`}>
+                  {lessons.map((item, i) => item.level === level
+                    && <option value={i} key={item.id}>{item.title}</option>)}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <button type="button" onClick={() => setTopic(anotherTopic(topic))}
+            title="Chọn ngẫu nhiên một bài khác"
+            className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100">
+            Câu khác ngẫu nhiên
+          </button>
+        </div>
       ) : documents.isPending ? <p>Đang tải tài liệu…</p>
         : documents.isError ? <button className={action} onClick={() => documents.refetch()}>Tải lại tài liệu</button>
         : !selected ? <Link className="block text-indigo-700 underline" to="/documents">Tải tài liệu có văn bản để tạo bài học</Link>
