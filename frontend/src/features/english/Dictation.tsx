@@ -1,6 +1,8 @@
 import { useId, useRef, useState } from 'react';
 import { checkDictation, type DictationWordStatus } from './dictationCheck';
 
+const voiceKey = 'docupath.dictation.voice';
+
 const badge = 'inline-flex flex-wrap items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm';
 const badgeByStatus: Record<DictationWordStatus, string> = {
   correct: 'border-emerald-300 bg-emerald-50 text-emerald-900',
@@ -21,6 +23,8 @@ export function Dictation({ audio, text }: { audio: string; text: string }) {
   const player = useRef<HTMLAudioElement>(null);
   const answerInput = useRef<HTMLTextAreaElement>(null);
   const inputId = useId();
+  const [voice, setVoice] = useState(() => localStorage.getItem(voiceKey) === 'michael' ? 'michael' : 'heart');
+  const source = voice === 'michael' ? audio.replace(/\.mp3$/, '-michael.mp3') : audio + '?voice=heart';
   const [answer, setAnswer] = useState('');
   const [checked, setChecked] = useState(false);
   const [hints, setHints] = useState(false);
@@ -49,12 +53,25 @@ export function Dictation({ audio, text }: { audio: string; text: string }) {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
-        <audio ref={player} controls preload="metadata" src={audio} className="max-w-full flex-auto"
+        <audio ref={player} controls preload="metadata" src={source} className="max-w-full flex-auto"
           aria-label="Đoạn nghe tiếng Anh" />
+        <label className="text-sm">Giọng đọc
+          <select className="ml-2 rounded-lg border px-2 py-1" value={voice}
+            onChange={event => {
+              setVoice(event.target.value);
+              localStorage.setItem(voiceKey, event.target.value);
+            }}>
+            <option value="heart">Heart · Nữ</option>
+            <option value="michael">Michael · Nam</option>
+          </select>
+        </label>
         <label className="text-sm">Tốc độ
           <select className="ml-2 rounded-lg border px-2 py-1" defaultValue="1"
             onChange={event => {
-              if (player.current) player.current.playbackRate = Number(event.target.value);
+              if (player.current) {
+                player.current.defaultPlaybackRate = Number(event.target.value);
+                player.current.playbackRate = player.current.defaultPlaybackRate;
+              }
             }}>
             {[0.5, 0.75, 1, 1.25].map(speed => <option key={speed} value={speed}>{speed}×</option>)}
           </select>
