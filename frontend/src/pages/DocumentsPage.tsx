@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Download,
   FileText,
+  Languages,
   Loader2,
   Sparkles,
   Trash2,
@@ -20,9 +21,11 @@ import {
   deleteDocument,
   downloadDocument,
   listDocuments,
+  translateLocalFile,
   uploadDocument,
   validateLocalConvertFile,
   validateLocalDocumentFile,
+  type TranslationDirection,
 } from '../features/documents/documentsApi';
 import type { DocumentItem } from '../features/documents/types';
 
@@ -41,6 +44,7 @@ export function DocumentsPage() {
 
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const convertInputRef = useRef<HTMLInputElement>(null);
+  const translateInputRef = useRef<HTMLInputElement>(null);
 
   const [isDragging, setIsDragging] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
@@ -51,6 +55,7 @@ export function DocumentsPage() {
 
   const [roadmapDoc, setRoadmapDoc] = useState<DocumentItem | null>(null);
   const [targetLevel, setTargetLevel] = useState<string>('INTERMEDIATE');
+  const [translationDirection, setTranslationDirection] = useState<TranslationDirection>('vi-en');
 
   const documentsQuery = useQuery({
     queryKey: DOCUMENTS_KEY,
@@ -83,6 +88,19 @@ export function DocumentsPage() {
       setFeedback({
         type: 'error',
         text: getApiErrorMessage(err, 'Chuyển đổi định dạng thất bại.'),
+      });
+    },
+  });
+
+  const translateMutation = useMutation({
+    mutationFn: (file: File) => translateLocalFile(file, translationDirection),
+    onSuccess: () => {
+      setFeedback({ type: 'success', text: 'Đã dịch tài liệu thành công và đang tải tệp về.' });
+    },
+    onError: (err) => {
+      setFeedback({
+        type: 'error',
+        text: getApiErrorMessage(err, 'Dịch tài liệu thất bại.'),
       });
     },
   });
@@ -143,6 +161,19 @@ export function DocumentsPage() {
     quickConvertMutation.mutate(file);
   };
 
+  const handleTranslateChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setFeedback(null);
+    const error = validateLocalDocumentFile(file);
+    if (error) {
+      setFeedback({ type: 'error', text: error });
+      return;
+    }
+    translateMutation.mutate(file);
+  };
+
   const handleRowAction = async (doc: DocumentItem, action: 'download' | 'convert' | 'delete') => {
     setFeedback(null);
     setBusyDocId(doc.id);
@@ -176,7 +207,7 @@ export function DocumentsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Tài liệu học tập</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Tải lên tài liệu PDF/DOCX để tạo lộ trình học AI hoặc chuyển đổi nhanh PDF ↔ Word.
+            Tải lên tài liệu PDF/DOCX để tạo lộ trình học AI, chuyển đổi định dạng hoặc dịch giữ bố cục.
           </p>
         </div>
 
@@ -236,6 +267,57 @@ export function DocumentsPage() {
           <span>{feedback.text}</span>
         </div>
       )}
+
+      <section className="rounded-2xl border border-indigo-200 bg-indigo-50/50 p-4 shadow-sm sm:p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-indigo-600 shadow-sm">
+              <Languages className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="font-semibold text-slate-900">Dịch tài liệu giữ bố cục</h2>
+              <p className="mt-1 text-sm leading-5 text-slate-600">
+                Dịch qua lại giữa tiếng Việt và tiếng Anh cho PDF/DOCX, cố giữ trang, bảng, ảnh và định dạng. Tối đa 15MB.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <select
+              aria-label="Hướng dịch"
+              value={translationDirection}
+              disabled={translateMutation.isPending}
+              onChange={event => setTranslationDirection(event.target.value as TranslationDirection)}
+              className="max-w-full rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 disabled:opacity-60"
+            >
+              <option value="vi-en">Tiếng Việt → Tiếng Anh</option>
+              <option value="en-vi">Tiếng Anh → Tiếng Việt</option>
+            </select>
+            <input
+              ref={translateInputRef}
+              type="file"
+              accept=".pdf,.docx"
+              onChange={handleTranslateChange}
+              className="hidden"
+            />
+            <button
+              type="button"
+              disabled={translateMutation.isPending}
+              onClick={() => translateInputRef.current?.click()}
+              className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 disabled:opacity-60"
+            >
+              {translateMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Languages className="h-4 w-4" />
+              )}
+              <span>{translateMutation.isPending ? 'Đang dịch tài liệu…' : 'Chọn tệp và dịch'}</span>
+            </button>
+          </div>
+        </div>
+        <p className="mt-3 text-xs leading-5 text-slate-500">
+          PDF cần có lớp văn bản (không phải ảnh scan), nền sáng và trang không bị xoay. Bản dịch dùng AI nên có thể mất vài phút với tài liệu dài.
+        </p>
+      </section>
 
       {/* Drag & Drop Upload Area */}
       <div

@@ -4,6 +4,7 @@ import type { DocumentItem } from './types';
 
 export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 export const MAX_CONVERT_BYTES = 500 * 1024 * 1024;
+export type TranslationDirection = 'vi-en' | 'en-vi';
 
 function validateLocalFileWithLimit(file: File, maxBytes: number, maxLabel: string): string | null {
   const lower = file.name.toLowerCase();
@@ -80,5 +81,23 @@ export async function convertLocalFile(file: File, preserveLayout: boolean): Pro
     responseType: 'blob',
   });
   const filename = extractFilename(response.headers['content-disposition'], fallbackName);
+  triggerBlobDownload(response.data, response.headers['content-type'], filename);
+}
+
+export async function translateLocalFile(file: File, direction: TranslationDirection): Promise<void> {
+  const [sourceLang, targetLang] = direction.split('-');
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await api.post<Blob>('/converter/translate', formData, {
+    params: { sourceLang, targetLang },
+    headers: { 'Content-Type': undefined },
+    responseType: 'blob',
+  });
+  const extension = file.name.match(/\.[^.]+$/)?.[0] ?? '';
+  const baseName = file.name.slice(0, file.name.length - extension.length);
+  const filename = extractFilename(
+    response.headers['content-disposition'],
+    `${baseName}-${targetLang}${extension}`,
+  );
   triggerBlobDownload(response.data, response.headers['content-type'], filename);
 }
