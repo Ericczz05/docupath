@@ -12,9 +12,9 @@ const field = 'max-w-full rounded-lg border border-slate-300 bg-white px-3 py-2 
 const action = 'rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
 const LEVELS: LessonLevel[] = ['A1', 'A2', 'B1', 'B2'];
 
-function anotherTopic(current: number): number {
-  if (lessons.length < 2) return current;
-  return (current + 1 + Math.floor(Math.random() * (lessons.length - 1))) % lessons.length;
+function anotherSentenceIndex(total: number, current: number): number {
+  if (total < 2) return 0;
+  return (current + 1 + Math.floor(Math.random() * (total - 1))) % total;
 }
 
 function Practice({ lesson, audio, wordPool }: { lesson: Lesson; audio?: string; wordPool?: Word[] }) {
@@ -49,7 +49,7 @@ function Practice({ lesson, audio, wordPool }: { lesson: Lesson; audio?: string;
         </>
       )}
       {audio && <div hidden={activity !== 'Nghe chép chính tả'}>
-        <Dictation audio={audio} text={lesson.english} />
+        <Dictation key={audio} audio={audio} text={lesson.english} />
       </div>}
       <div hidden={activity !== 'Chọn nghĩa đúng'}><WordGame words={wordPool ?? lesson.words} /></div>
     </section>
@@ -58,7 +58,10 @@ function Practice({ lesson, audio, wordPool }: { lesson: Lesson; audio?: string;
 
 export function EnglishPage() {
   const [fromDocument, setFromDocument] = useState(false);
-  const [topic, setTopic] = useState(() => Math.floor(Math.random() * lessons.length));
+  const [topic, setTopic] = useState(0);
+  const [sentenceIndex, setSentenceIndex] = useState(
+    () => Math.floor(Math.random() * lessons[0].sentences.length),
+  );
   const [id, setId] = useState('');
   const documents = useQuery({ queryKey: ['documents'], queryFn: listDocuments, enabled: fromDocument });
   const available = documents.data?.filter(doc => doc.status === 'EXTRACTED') ?? [];
@@ -69,9 +72,16 @@ export function EnglishPage() {
       return response.data;
     },
   });
+  const preset = lessons[topic];
+  const sentence = preset.sentences[sentenceIndex] ?? preset.sentences[0];
   const lesson = fromDocument
     ? (selected && generate.variables === selected.id ? generate.data : undefined)
-    : lessons[topic];
+    : { english: sentence.english, vietnamese: sentence.vietnamese, words: preset.words };
+
+  function changeTopic(nextTopic: number) {
+    setTopic(nextTopic);
+    setSentenceIndex(Math.floor(Math.random() * lessons[nextTopic].sentences.length));
+  }
 
   return (
     <div className="space-y-5 text-slate-900">
@@ -89,7 +99,7 @@ export function EnglishPage() {
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex flex-wrap items-center gap-3 text-sm font-medium">
             Chủ đề
-            <select className={field} value={topic} onChange={event => setTopic(Number(event.target.value))}>
+            <select className={field} value={topic} onChange={event => changeTopic(Number(event.target.value))}>
               {LEVELS.map(level => (
                 <optgroup key={level} label={`Trình độ ${level} · ${levelLabels[level]}`}>
                   {lessons.map((item, i) => item.level === level
@@ -98,11 +108,12 @@ export function EnglishPage() {
               ))}
             </select>
           </label>
-          <button type="button" onClick={() => setTopic(anotherTopic(topic))}
-            title="Chọn ngẫu nhiên một bài khác"
+          <button type="button" onClick={() => setSentenceIndex(current => anotherSentenceIndex(preset.sentences.length, current))}
+            title="Chọn ngẫu nhiên một câu khác trong cùng chủ đề"
             className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100">
             Câu khác ngẫu nhiên
           </button>
+          <span className="text-xs text-slate-500">{preset.sentences.length} câu trong chủ đề</span>
         </div>
       ) : documents.isPending ? <p>Đang tải tài liệu…</p>
         : documents.isError ? <button className={action} onClick={() => documents.refetch()}>Tải lại tài liệu</button>
@@ -119,8 +130,8 @@ export function EnglishPage() {
             {generate.isError && <p role="alert" className="text-red-700">{getApiErrorMessage(generate.error)}</p>}
           </div>
         )}
-      {lesson && <Practice key={fromDocument ? selected.id : topic} lesson={lesson}
-        audio={fromDocument ? undefined : lessons[topic].audio}
+      {lesson && <Practice key={fromDocument ? selected.id : preset.id} lesson={lesson}
+        audio={fromDocument ? undefined : sentence.audio}
         wordPool={fromDocument ? undefined : vocabularyBank} />}
     </div>
   );
