@@ -41,6 +41,9 @@ spring:
       max-request-size: 505MB
 
 app:
+  translation:
+    provider: ${TRANSLATION_PROVIDER:local}
+    local-url: ${TRANSLATION_LOCAL_URL:http://127.0.0.1:8091}
   jwt:
     secret: ${JWT_SECRET}
     expiration-ms: ${JWT_EXPIRATION_MS:86400000}

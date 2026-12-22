@@ -47,7 +47,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "app.translation.provider=gemini")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class TranslationControllerTest {
@@ -167,7 +167,7 @@ class TranslationControllerTest {
         });
     }
 
-    private byte[] createPdf(String text) throws Exception {
+    static byte[] createPdf(String text) throws Exception {
         try (PDDocument doc = new PDDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             PDPage page = new PDPage();
             doc.addPage(page);
@@ -183,7 +183,7 @@ class TranslationControllerTest {
         }
     }
 
-    private byte[] createDocx() throws Exception {
+    static byte[] createDocx() throws Exception {
         try (XWPFDocument doc = new XWPFDocument(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             XWPFParagraph heading = doc.createParagraph();
             heading.setAlignment(ParagraphAlignment.CENTER);
