@@ -142,6 +142,14 @@ Tệp tải lên để học hoặc dịch tối đa 15 MB. Chức năng chuyể
 
 Xem [hướng dẫn dịch cục bộ](translation-service/README.md) để biết chi tiết về bộ nhớ đệm và giấy phép phi thương mại CC BY-NC 4.0 của NLLB-200.
 
+## CI và đóng gói
+
+[GitHub Actions CI](.github/workflows/ci.yml) chạy khi push hoặc mở pull request vào `main`. Quy trình kiểm thử Spring Boot, chạy bài kiểm tra câu và build frontend, biên dịch Python, build image dịch và kiểm tra Docker Compose.
+
+Sau khi CI thành công trên một lần push vào `main`, [quy trình đóng gói](.github/workflows/package.yml) tạo artifact Docker của dịch vụ dịch, lưu trong 7 ngày. Tải tệp `translation-image.tar` từ mục Actions và dùng `docker load -i translation-image.tar` để nhập image vào Docker.
+
+Image không chứa model NLLB. Model được tải vào volume khi chạy dịch vụ lần đầu. Quy trình hiện tạo artifact tải xuống cho dịch vụ dịch và chưa triển khai ứng dụng lên máy chủ.
+
 ## Kiểm thử
 
 Chạy từng nhóm lệnh từ thư mục gốc sau khi cài đặt các phụ thuộc.

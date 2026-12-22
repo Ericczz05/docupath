@@ -1,0 +1,22 @@
+name: Package translation image
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+jobs:
+  package:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - run: docker build -t docupath-translation:${{ github.event.workflow_run.head_sha }} translation-service
+      - run: docker save -o translation-image.tar docupath-translation:${{ github.event.workflow_run.head_sha }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: translation-image-${{ github.event.workflow_run.head_sha }}
+          path: translation-image.tar
+          retention-days: 7
