@@ -24,10 +24,10 @@ function Practice({ lesson, audio, wordPool, nextPreset, documentId, deck }: {
   documentId?: string; deck?: Deck;
 }) {
   const due = useDueCards(deck?.cards ?? []);
-  const [activity, setActivity] = useState(audio ? 'Nghe chép chính tả' : 'Đọc song ngữ');
-  const activities = ['Đọc song ngữ', 'Chọn nghĩa đúng', 'Điền từ còn thiếu', 'Sắp xếp câu'];
+  const activities = ['Chọn nghĩa đúng', 'Điền từ còn thiếu', 'Sắp xếp câu'];
   if (audio) activities.unshift('Nghe chép chính tả');
   if (documentId) activities.push('Ôn tập thông minh');
+  const [activity, setActivity] = useState(activities[0]);
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="mb-5 flex flex-wrap gap-2 border-b pb-4">
@@ -40,23 +40,6 @@ function Practice({ lesson, audio, wordPool, nextPreset, documentId, deck }: {
       </div>
       {activity === 'Ôn tập thông minh' && documentId && deck &&
         <DocumentReview id={documentId} cards={deck.cards} due={due} />}
-      {activity === 'Đọc song ngữ' && (
-        <>
-          <div className="grid gap-5 leading-7 md:grid-cols-2">
-            <p lang="en">{lesson.english}</p>
-            <p className="text-slate-600">{lesson.vietnamese}</p>
-          </div>
-          <h2 className="mb-3 mt-6 font-bold">Từ vựng trong bài</h2>
-          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {lesson.words.map(word => (
-              <div className="rounded-xl bg-slate-50 p-3" key={word.term}>
-                <dt lang="en" className="font-semibold text-indigo-800">{word.term}</dt>
-                <dd className="text-sm text-slate-600">{word.meaning}</dd>
-              </div>
-            ))}
-          </dl>
-        </>
-      )}
       {(activity === 'Điền từ còn thiếu' || activity === 'Sắp xếp câu') &&
         <SentencePractice key={activity + lesson.english} passage={lesson.english}
           arrange={activity === 'Sắp xếp câu'} nextPreset={nextPreset}
