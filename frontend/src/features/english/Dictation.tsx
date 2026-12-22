@@ -1,18 +1,34 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { checkDictation, type DictationWordStatus } from './dictationCheck';
+
+const badge = 'inline-flex flex-wrap items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-sm';
+const badgeByStatus: Record<DictationWordStatus, string> = {
+  correct: 'border-emerald-300 bg-emerald-50 text-emerald-900',
+  incorrect: 'border-red-300 bg-red-50 text-red-800',
+  missing: 'border-dashed border-amber-400 bg-amber-50 text-amber-900',
+};
+const statusLabel: Record<DictationWordStatus, string> = {
+  correct: 'Đúng',
+  incorrect: 'Sai',
+  missing: 'Còn thiếu',
+};
+
+function wordHint(word: string): string {
+  return word[0].toLowerCase() + '·'.repeat(Math.max(0, word.length - 1));
+}
 
 export function Dictation({ audio, text }: { audio: string; text: string }) {
   const player = useRef<HTMLAudioElement>(null);
-  const fields = useRef<Array<HTMLInputElement | null>>([]);
-  const words = text.match(/[A-Za-z]+(?:['-][A-Za-z]+)*/g) ?? [];
-  const [answers, setAnswers] = useState<string[]>([]);
+  const answerInput = useRef<HTMLTextAreaElement>(null);
+  const inputId = useId();
+  const [answer, setAnswer] = useState('');
   const [checked, setChecked] = useState(false);
   const [hints, setHints] = useState(false);
   const [revealed, setRevealed] = useState(false);
-  const correct = words.map((word, i) => answers[i]?.trim().toLowerCase() === word.toLowerCase());
-  const score = correct.filter(Boolean).length;
+  const result = checkDictation(text, answer);
 
   function reset() {
-    setAnswers([]);
+    setAnswer('');
     setChecked(false);
     setHints(false);
     setRevealed(false);
@@ -20,8 +36,14 @@ export function Dictation({ audio, text }: { audio: string; text: string }) {
       player.current.pause();
       player.current.currentTime = 0;
     }
-    fields.current[0]?.focus();
+    answerInput.current?.focus();
   }
+
+  const answerBorder = !checked
+    ? 'border-slate-300'
+    : result.perfect
+      ? 'border-emerald-400 bg-emerald-50/40'
+      : 'border-red-300 bg-red-50/30';
 
   return (
     <div className="space-y-5">
@@ -38,46 +60,56 @@ export function Dictation({ audio, text }: { audio: string; text: string }) {
         </label>
       </div>
       <p className="text-sm text-slate-600">
-        Mỗi ô điền một từ, bỏ qua dấu câu và chữ hoa. Nhấn phím cách để sang ô kế tiếp.
+        Nghe rồi nhập cả câu vào một ô. Không cần gõ dấu câu hoặc viết hoa; hệ thống sẽ tách và kiểm tra từng từ.
+        Nhấn Ctrl + Enter để kiểm tra.
       </p>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5">
-        {words.map((word, i) => {
-          const wrong = checked && !correct[i];
-          let status = '';
-          if (checked) status = correct[i] ? '✓ Đúng' : answers[i]?.trim() ? 'Sai' : 'Còn trống';
-          const hint = wrong && hints ? word[0].toLowerCase() + '·'.repeat(word.length - 1) : '';
-          return (
-            <label key={i} className="min-w-0 text-xs font-medium text-slate-600">
-              Từ {i + 1}
-              <input ref={node => { fields.current[i] = node; }}
-                autoComplete="off" autoCapitalize="none" spellCheck={false}
-                value={answers[i] ?? ''} aria-invalid={wrong}
-                className={'mt-1 block w-full rounded-lg border p-2 text-base text-slate-900 focus:outline-indigo-600 ' +
-                  (!checked ? 'border-slate-300' : wrong ? 'border-red-400 bg-red-50' : 'border-emerald-500 bg-emerald-50')}
-                onChange={event => {
-                  const next = [...answers];
-                  next[i] = event.target.value;
-                  setAnswers(next);
-                }}
-                onKeyDown={event => {
-                  if (event.nativeEvent.isComposing) return;
-                  if (event.key === ' ' || event.key === 'Enter') {
-                    event.preventDefault();
-                    if (i === words.length - 1) setChecked(true);
-                    else fields.current[i + 1]?.focus();
-                  } else if (event.key === 'Backspace' && !answers[i]) {
-                    fields.current[i - 1]?.focus();
-                  }
-                }} />
-              {checked && <span className={wrong ? 'text-red-700' : 'text-emerald-700'}>
-                {status} {hint && <span className="font-mono">{hint}</span>}
-              </span>}
-            </label>
-          );
-        })}
-      </div>
+      <label htmlFor={inputId} className="block text-sm font-medium text-slate-700">
+        Câu trả lời của bạn
+        <textarea id={inputId} ref={answerInput} rows={3} value={answer}
+          autoComplete="off" autoCapitalize="none" spellCheck={false} aria-invalid={checked && !result.perfect}
+          aria-describedby={`${inputId}-score`} placeholder="Nhập câu tiếng Anh bạn nghe được…"
+          onChange={event => setAnswer(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+              event.preventDefault();
+              setChecked(true);
+            }
+          }}
+          className={'mt-2 block w-full resize-y rounded-xl border p-3 text-base leading-7 text-slate-900 focus:outline-indigo-600 ' + answerBorder} />
+      </label>
+      <p className="text-sm text-slate-500">
+        Bạn đã nhập {result.typedCount}/{result.total} từ.
+      </p>
+      {checked && (
+        <div className="space-y-2">
+          <p className="text-sm font-medium text-slate-700">Kiểm tra từng từ</p>
+          <ul className="flex flex-wrap gap-2" aria-label="Kết quả kiểm tra từng từ">
+            {result.words.map((word, index) => (
+              <li key={index} className={`${badge} ${badgeByStatus[word.status]}`}>
+                <span className="text-[10px] font-semibold opacity-60">{index + 1}</span>
+                <span className="sr-only">{statusLabel[word.status]}: </span>
+                <span lang="en">{word.status === 'correct' ? word.expected : word.typed ?? 'Thiếu'}</span>
+                {hints && word.status !== 'correct' && (
+                  <span className="font-mono text-xs font-semibold" title="Gợi ý chữ cái đầu">
+                    {wordHint(word.expected)}
+                  </span>
+                )}
+              </li>
+            ))}
+            {result.extraWords.map((word, index) => (
+              <li key={`extra-${index}`} title="Từ thừa, không có trong câu gốc"
+                className={`${badge} border-dashed border-rose-300 bg-rose-50 text-rose-800`}>
+                <span aria-hidden="true">+</span>
+                <span className="sr-only">Từ thừa: </span>
+                <span lang="en" className="line-through decoration-rose-400">{word}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-4 text-sm">
-        <button onClick={() => setChecked(true)} className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white">
+        <button type="button" onClick={() => setChecked(true)}
+          className="rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white">
           Kiểm tra
         </button>
         <label className="flex items-center gap-2">
@@ -85,14 +117,16 @@ export function Dictation({ audio, text }: { audio: string; text: string }) {
             setHints(event.target.checked);
             if (event.target.checked) setChecked(true);
           }} />
-          Gợi ý ô chưa đúng
+          Gợi ý từ chưa đúng
         </label>
-        <button onClick={reset} className="font-medium text-indigo-700">Làm lại</button>
+        <button type="button" onClick={reset} className="font-medium text-indigo-700">Làm lại</button>
       </div>
-      <p aria-live="polite" className="font-semibold">
-        {checked && 'Đúng ' + score + '/' + words.length + ' từ'}
+      <p id={`${inputId}-score`} aria-live="polite" className="font-semibold">
+        {checked && `Đúng ${result.correct}/${result.total} từ`}
+        {checked && result.extraWords.length > 0 && ` · ${result.extraWords.length} từ thừa`}
+        {checked && result.perfect && ' · Chính xác toàn bộ câu!'}
       </p>
-      {checked && <button className="text-sm text-indigo-700" onClick={() => setRevealed(!revealed)}>
+      {checked && <button type="button" className="text-sm text-indigo-700" onClick={() => setRevealed(!revealed)}>
         {revealed ? 'Ẩn lời đọc' : 'Xem lời đọc'}
       </button>}
       {revealed && <p lang="en">{text}</p>}
