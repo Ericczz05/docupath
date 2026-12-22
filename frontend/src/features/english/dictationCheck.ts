@@ -27,9 +27,9 @@ function normalizeWord(word: string): string {
 
 /**
  * So khớp từng từ của câu người học nhập với câu gốc.
- * Các từ đúng được nối theo thứ tự (LCS) trước, sau đó mới xếp các từ sai/thiếu/thừa
- * trong từng khoảng giữa các từ đúng. Nhờ vậy chỉ cần thiếu hoặc gõ thừa một từ,
- * những từ đúng phía sau vẫn được tính đúng.
+ * Mỗi từ đúng được tính theo giá trị của từ (không phụ thuộc vị trí): ví dụ nhập thiếu
+ * một từ thì những từ còn lại vẫn được tính đúng dù bị xô lệch hoặc đảo thứ tự.
+ * Chỉ những từ không thể ghép với từ nào trong câu gốc mới bị xếp là sai/thiếu/thừa.
  */
 export function checkDictation(expectedText: string, answer: string): DictationResult {
   const expectedWords = extractEnglishWords(expectedText);
@@ -39,75 +39,47 @@ export function checkDictation(expectedText: string, answer: string): DictationR
   const expectedCount = expectedWords.length;
   const typedCount = typedWords.length;
 
-  // Độ dài dãy con chung dài nhất của expected[0..i) và typed[0..j).
-  const lcs = Array.from({ length: expectedCount + 1 }, () =>
-    Array<number>(typedCount + 1).fill(0));
-  for (let i = expectedCount - 1; i >= 0; i--) {
-    for (let j = typedCount - 1; j >= 0; j--) {
-      lcs[i][j] = expected[i] === typed[j]
-        ? lcs[i + 1][j + 1] + 1
-        : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
-    }
-  }
-
-  const matches: Array<[number, number]> = [];
-  let i = 0;
-  let j = 0;
-  while (i < expectedCount && j < typedCount) {
-    if (expected[i] === typed[j]) {
-      matches.push([i, j]);
-      i++;
-      j++;
-    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
-      i++;
-    } else {
-      j++;
-    }
-  }
-
   const words: DictationWordResult[] = expectedWords.map((word) => ({
     expected: word,
     typed: null,
     status: 'missing',
   }));
-  const extraWords: string[] = [];
 
-  function fillGap(
-    expectedStart: number,
-    expectedEnd: number,
-    typedStart: number,
-    typedEnd: number,
-  ) {
-    let expectedIndex = expectedStart;
-    let typedIndex = typedStart;
-    while (expectedIndex < expectedEnd && typedIndex < typedEnd) {
+  // Mỗi từ của câu gốc lấy một lượt xuất hiện khớp trong câu đã nhập, ở bất kỳ vị trí nào.
+  const remainingTyped = new Map<string, number[]>();
+  typed.forEach((word, index) => {
+    const indexes = remainingTyped.get(word) ?? [];
+    indexes.push(index);
+    remainingTyped.set(word, indexes);
+  });
+  const matchedTypedIndexes = new Set<number>();
+  expected.forEach((word, expectedIndex) => {
+    const typedIndex = remainingTyped.get(word)?.shift();
+    if (typedIndex !== undefined) {
+      matchedTypedIndexes.add(typedIndex);
       words[expectedIndex] = {
         expected: expectedWords[expectedIndex],
         typed: typedWords[typedIndex],
-        status: 'incorrect',
+        status: 'correct',
       };
-      expectedIndex++;
-      typedIndex++;
     }
-    while (typedIndex < typedEnd) {
-      extraWords.push(typedWords[typedIndex]);
-      typedIndex++;
-    }
-  }
+  });
 
-  let previousExpected = 0;
-  let previousTyped = 0;
-  for (const [matchExpected, matchTyped] of matches) {
-    fillGap(previousExpected, matchExpected, previousTyped, matchTyped);
-    words[matchExpected] = {
-      expected: expectedWords[matchExpected],
-      typed: typedWords[matchTyped],
-      status: 'correct',
+  // Từ gõ sai được ghép với từ còn thiếu gần nhất để hiển thị gợi ý; phần dư là từ thừa.
+  const unmatchedExpected = words
+    .map((word, index) => word.status === 'missing' ? index : -1)
+    .filter((index) => index >= 0);
+  const unmatchedTyped = typedWords.filter((_, index) => !matchedTypedIndexes.has(index));
+  const paired = Math.min(unmatchedExpected.length, unmatchedTyped.length);
+  for (let i = 0; i < paired; i++) {
+    const expectedIndex = unmatchedExpected[i];
+    words[expectedIndex] = {
+      expected: expectedWords[expectedIndex],
+      typed: unmatchedTyped[i],
+      status: 'incorrect',
     };
-    previousExpected = matchExpected + 1;
-    previousTyped = matchTyped + 1;
   }
-  fillGap(previousExpected, expectedCount, previousTyped, typedCount);
+  const extraWords = unmatchedTyped.slice(paired);
 
   const correct = words.filter((word) => word.status === 'correct').length;
   return {

@@ -26,6 +26,7 @@ export function Dictation({ audio, text }: { audio: string; text: string }) {
   const [hints, setHints] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const result = checkDictation(text, answer);
+  const missingCount = result.words.filter((word) => word.status === 'missing').length;
 
   function reset() {
     setAnswer('');
@@ -61,7 +62,7 @@ export function Dictation({ audio, text }: { audio: string; text: string }) {
       </div>
       <p className="text-sm text-slate-600">
         Nghe rồi nhập cả câu vào một ô. Không cần gõ dấu câu hoặc viết hoa; hệ thống sẽ tách và kiểm tra từng từ.
-        Nhấn Ctrl + Enter để kiểm tra.
+        Từ đúng được tính theo từng từ, không phụ thuộc vị trí. Nhấn Ctrl + Enter để kiểm tra.
       </p>
       <label htmlFor={inputId} className="block text-sm font-medium text-slate-700">
         Câu trả lời của bạn
@@ -123,6 +124,7 @@ export function Dictation({ audio, text }: { audio: string; text: string }) {
       </div>
       <p id={`${inputId}-score`} aria-live="polite" className="font-semibold">
         {checked && `Đúng ${result.correct}/${result.total} từ`}
+        {checked && missingCount > 0 && ` · thiếu ${missingCount} từ`}
         {checked && result.extraWords.length > 0 && ` · ${result.extraWords.length} từ thừa`}
         {checked && result.perfect && ' · Chính xác toàn bộ câu!'}
       </p>
