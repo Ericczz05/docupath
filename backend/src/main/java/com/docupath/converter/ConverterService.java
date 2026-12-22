@@ -6,9 +6,6 @@ import com.docupath.document.DocumentFileType;
 import com.docupath.document.DocumentFileValidator;
 import com.docupath.document.DocumentService;
 import lombok.RequiredArgsConstructor;
-import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.poi.xwpf.usermodel.IBodyElement;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFParagraph;
@@ -21,7 +18,6 @@ import org.springframework.web.multipart.MultipartFile;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -39,8 +35,7 @@ public class ConverterService {
 
     public ConvertedFile pdfToDocx(UUID userId, MultipartFile file, UUID documentId) {
         SourcePayload source = resolveSource(userId, file, documentId, DocumentFileType.PDF);
-        List<ExportSection> sections = extractPdfPages(source.bytes());
-        byte[] docxBytes = exportWriter.writeDocx(null, null, sections);
+        byte[] docxBytes = PdfWordWriter.convert(source.bytes());
         return new ConvertedFile(
                 replaceExtension(source.originalName(), ".docx"),
                 DocumentFileType.DOCX.getContentType(),
@@ -104,36 +99,6 @@ public class ConverterService {
         throw new ApiException(HttpStatus.BAD_REQUEST, "Vui lòng tải lên tệp hoặc cung cấp documentId để chuyển đổi");
     }
 
-    private List<ExportSection> extractPdfPages(byte[] pdfBytes) {
-        try (PDDocument pdf = Loader.loadPDF(pdfBytes)) {
-            int totalPages = pdf.getNumberOfPages();
-            List<ExportSection> sections = new ArrayList<>();
-            PDFTextStripper stripper = new PDFTextStripper();
-            stripper.setSortByPosition(true);
-
-            for (int page = 1; page <= totalPages; page++) {
-                stripper.setStartPage(page);
-                stripper.setEndPage(page);
-                String pageText = stripper.getText(pdf).replace("\u0000", "").trim();
-                List<String> lines = pageText.isEmpty()
-                        ? List.of()
-                        : Arrays.stream(pageText.replace("\r\n", "\n").split("\n"))
-                                .map(String::trim)
-                                .filter(s -> !s.isEmpty())
-                                .toList();
-                if (!lines.isEmpty()) {
-                    String heading = totalPages > 1 ? "Trang " + page : null;
-                    sections.add(new ExportSection(heading, lines));
-                }
-            }
-            if (sections.isEmpty()) {
-                sections.add(new ExportSection(null, List.of("(Không tìm thấy văn bản có thể trích xuất trong tệp PDF)")));
-            }
-            return sections;
-        } catch (IOException ex) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Không thể đọc nội dung tệp PDF để chuyển đổi");
-        }
-    }
 
     private List<String> extractDocxLines(byte[] docxBytes) {
         try (XWPFDocument doc = new XWPFDocument(new ByteArrayInputStream(docxBytes))) {
