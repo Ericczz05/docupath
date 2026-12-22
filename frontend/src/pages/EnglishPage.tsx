@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { listDocuments } from '../features/documents/documentsApi';
-import { lessons, type Lesson } from '../features/english/lessons';
+import { lessons, levelLabels, type Lesson, type LessonLevel } from '../features/english/lessons';
 import { WordGame } from '../features/english/WordGame';
 import { Dictation } from '../features/english/Dictation';
 import { api, getApiErrorMessage } from '../lib/api';
 
 const field = 'max-w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
 const action = 'rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
+const LEVELS: LessonLevel[] = ['A1', 'A2', 'B1', 'B2'];
 
 function Practice({ lesson, audio }: { lesson: Lesson; audio?: string }) {
   const [activity, setActivity] = useState(audio ? 'Nghe chép chính tả' : 'Đọc song ngữ');
@@ -82,7 +83,12 @@ export function EnglishPage() {
         <label className="flex flex-wrap items-center gap-3 text-sm font-medium">
           Chủ đề
           <select className={field} value={topic} onChange={event => setTopic(Number(event.target.value))}>
-            {lessons.map((item, i) => <option value={i} key={item.title}>{item.title}</option>)}
+            {LEVELS.map(level => (
+              <optgroup key={level} label={`Trình độ ${level} · ${levelLabels[level]}`}>
+                {lessons.map((item, i) => item.level === level
+                  && <option value={i} key={item.id}>{item.title}</option>)}
+              </optgroup>
+            ))}
           </select>
         </label>
       ) : documents.isPending ? <p>Đang tải tài liệu…</p>
