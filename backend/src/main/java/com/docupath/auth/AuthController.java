@@ -51,8 +51,11 @@ public class AuthController {
     record ForgotPassword(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Email
                           @jakarta.validation.constraints.Size(max = 255) String email) {}
 
-    record ResetPassword(@jakarta.validation.constraints.Pattern(regexp = "[a-f0-9]{64}")
-                         @jakarta.validation.constraints.NotNull String token,
+    record ResetPassword(@jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Email
+                         @jakarta.validation.constraints.Size(max = 255) String email,
+                         @jakarta.validation.constraints.Pattern(regexp = "\\d{6}",
+                                 message = "Mã xác nhận gồm 6 chữ số.")
+                         @jakarta.validation.constraints.NotNull String code,
                          @jakarta.validation.constraints.NotBlank
                          @jakarta.validation.constraints.Size(min = 8, max = 100) String password) {}
 
@@ -64,7 +67,7 @@ public class AuthController {
 
     @PostMapping("/reset-password")
     public ResponseEntity<Void> reset(@Valid @RequestBody ResetPassword request) {
-        resets.reset(request.token(), request.password());
+        resets.reset(request.email(), request.code(), request.password());
         return ResponseEntity.noContent().build();
     }
 

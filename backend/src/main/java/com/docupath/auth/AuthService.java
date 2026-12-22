@@ -47,6 +47,7 @@ public class AuthService {
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setResetDigest(null);
         user.setResetExpiresAt(null);
+        user.setResetAttempts(0);
         user.setSessionVersion(UUID.randomUUID());
     }
 

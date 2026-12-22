@@ -42,6 +42,9 @@ public class User {
 
     private Instant resetExpiresAt;
 
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    private int resetAttempts;
+
     @Column(name = "full_name", nullable = false, length = 150)
     private String fullName;
 

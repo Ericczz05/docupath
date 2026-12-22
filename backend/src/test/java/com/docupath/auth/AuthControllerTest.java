@@ -42,8 +42,18 @@ class AuthControllerTest {
         org.mockito.Mockito.verify(mail, org.mockito.Mockito.timeout(5000)).send(capture.capture());
         org.awaitility.Awaitility.await().until(() ->
                 userRepository.findByEmailIgnoreCase(email).orElseThrow().getResetDigest() != null);
-        String token = capture.getValue().getText().split("#")[1].substring(0, 64);
-        byte[] body = objectMapper.writeValueAsBytes(java.util.Map.of("token", token, "password", "After1234"));
+        var matcher = java.util.regex.Pattern.compile("\\b(\\d{6})\\b").matcher(capture.getValue().getText());
+        org.assertj.core.api.Assertions.assertThat(matcher.find()).isTrue();
+        String code = matcher.group(1);
+        String wrongCode = code.equals("000000") ? "111111" : "000000";
+        mockMvc.perform(post("/api/auth/reset-password").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsBytes(
+                                java.util.Map.of("email", email, "code", wrongCode, "password", "After1234"))))
+                .andExpect(status().isBadRequest());
+        org.assertj.core.api.Assertions.assertThat(
+                userRepository.findByEmailIgnoreCase(email).orElseThrow().getResetAttempts()).isEqualTo(1);
+        byte[] body = objectMapper.writeValueAsBytes(
+                java.util.Map.of("email", email, "code", code, "password", "After1234"));
         mockMvc.perform(post("/api/auth/reset-password").contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isNoContent());
         mockMvc.perform(post("/api/auth/reset-password").contentType(MediaType.APPLICATION_JSON).content(body))
