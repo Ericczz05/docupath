@@ -6,7 +6,6 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
-import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.font.PDType0Font;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
@@ -117,7 +116,7 @@ public class PdfLayoutTranslator {
     }
 
     private List<TextBlock> collectBlocks(PDDocument document) throws IOException {
-        LineCollector collector = new LineCollector(document);
+        LineCollector collector = new LineCollector();
         collector.writeText(document, Writer.nullWriter());
         collector.finish();
         return collector.blocks;
@@ -258,14 +257,12 @@ public class PdfLayoutTranslator {
     }
 
     private static final class LineCollector extends PDFTextStripper {
-        private final PDDocument document;
         private final List<Line> lines = new ArrayList<>();
         private final List<TextBlock> blocks = new ArrayList<>();
         private int pageIndex;
         private float pageHeight;
 
-        private LineCollector(PDDocument document) throws IOException {
-            this.document = document;
+        private LineCollector() throws IOException {
             setSortByPosition(true);
         }
 

@@ -44,6 +44,7 @@ class PdfWordWriterTest {
     }
 
     @Test
+    @SuppressWarnings("deprecation")
     void keepsDifferentFontsOnOneLine() throws Exception {
         try (var pdf = new PDDocument(); var bytes = new ByteArrayOutputStream()) {
             PDPage page = new PDPage();
