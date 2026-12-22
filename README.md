@@ -47,6 +47,20 @@ Các lần tiếp theo điều chỉnh theo mức ghi nhớ. Chọn **Chưa nh�
 
 ## Kiến trúc
 
+```mermaid
+flowchart TD
+    U["Người học"] --> FE["React / TypeScript"]
+    FE --> BE["Spring Boot"]
+    BE --> DB[("PostgreSQL")]
+    BE --> S3[("MinIO")]
+    BE -->|"Dịch local"| NLLB["FastAPI / NLLB-200"]
+    NLLB --> V[("Docker volume: translation_models")]
+    BE -->|"Tạo bài, quiz, lộ trình hoặc dịch Gemini"| AI["Gemini API"]
+    BE --> MAIL["SMTP / Mailpit khi chạy local"]
+```
+
+Frontend gọi API Spring Boot. Backend lưu dữ liệu ứng dụng trong PostgreSQL và tệp trong MinIO. Dịch tài liệu mặc định chạy qua NLLB-200 trong Docker. Gemini phục vụ tạo nội dung và có thể được chọn cho dịch tài liệu qua cấu hình.
+
 | Thành phần | Công nghệ và vai trò |
 | --- | --- |
 | [Frontend](frontend/) | React 18, TypeScript, Vite, Tailwind CSS, React Router, TanStack Query và Axios |
