@@ -43,7 +43,7 @@ function Practice({ lesson, audio, wordPool, nextPreset, documentId, deck }: {
       {(activity === 'Điền từ còn thiếu' || activity === 'Sắp xếp câu') &&
         <SentencePractice key={activity + lesson.english} passage={lesson.english}
           arrange={activity === 'Sắp xếp câu'} nextPreset={nextPreset}
-          hint={audio ? lesson.vietnamese : undefined} />}
+          translation={lesson.vietnamese} />}
       {audio && <div hidden={activity !== 'Nghe chép chính tả'}>
         <Dictation key={audio} audio={audio} text={lesson.english} />
       </div>}

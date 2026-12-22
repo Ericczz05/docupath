@@ -8,17 +8,24 @@ interface Props {
   passage: string;
   arrange: boolean;
   nextPreset?: () => void;
-  hint?: string;
+  translation: string;
 }
 
 export function SentencePractice(props: Props) {
-  const lines = sentences(props.passage);
+  const lines = sentences(props.passage, props.translation);
   const [index, setIndex] = useState(0);
   const [round, setRound] = useState(0);
   if (!lines.length) return <p>Chưa có câu đủ dài để luyện tập.</p>;
   return <div className="mx-auto max-w-3xl space-y-4">
     {!props.nextPreset && <p className="text-sm text-slate-500">Câu {index + 1} / {lines.length} trong bài đọc</p>}
-    <Question key={round} line={lines[index]} arrange={props.arrange} hint={props.hint}
+    {props.arrange && <div className="rounded-xl bg-indigo-50 px-4 py-3 text-indigo-950" lang="vi">
+      <p className="text-sm font-semibold text-indigo-700">
+        {lines[index].hint ? 'Gợi ý tiếng Việt' : 'Gợi ý theo cả đoạn'}
+      </p>
+      <p className="mt-1 text-lg leading-relaxed">{lines[index].hint ?? props.translation}</p>
+    </div>}
+    <Question key={round} line={lines[index].line} arrange={props.arrange}
+      hint={props.nextPreset ? props.translation : undefined}
       next={() => {
         if (props.nextPreset) props.nextPreset();
         else setIndex((index + 1) % lines.length);

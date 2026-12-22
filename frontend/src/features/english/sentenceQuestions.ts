@@ -1,8 +1,18 @@
 const words = /[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu;
 
-export function sentences(text: string) {
-  return Array.from(new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text),
-    item => item.segment.trim()).filter(line => (line.match(words)?.length ?? 0) >= 2);
+function split(text: string, locale: string) {
+  return Array.from(new Intl.Segmenter(locale, { granularity: 'sentence' }).segment(text),
+    item => item.segment.trim()).filter(Boolean);
+}
+
+export function sentences(text: string, translation: string) {
+  const english = split(text, 'en');
+  const vietnamese = split(translation, 'vi');
+  // Pair before skipping short prompts so later hints stay aligned.
+  return english.map((line, i) => ({
+    line,
+    hint: english.length === vietnamese.length ? vietnamese[i] : undefined,
+  })).filter(({ line }) => (line.match(words)?.length ?? 0) >= 2);
 }
 
 export function normalize(text: string) {
