@@ -5,6 +5,7 @@ import { listDocuments } from '../features/documents/documentsApi';
 import { lessons, levelLabels, type Lesson, type LessonLevel, type Word } from '../features/english/lessons';
 import { WordGame } from '../features/english/WordGame';
 import { Dictation } from '../features/english/Dictation';
+import { SentencePractice } from '../features/english/SentencePractice';
 import { vocabularyBank } from '../features/english/vocabulary';
 import { api, getApiErrorMessage } from '../lib/api';
 
@@ -17,9 +18,11 @@ function anotherSentenceIndex(total: number, current: number): number {
   return (current + 1 + Math.floor(Math.random() * (total - 1))) % total;
 }
 
-function Practice({ lesson, audio, wordPool }: { lesson: Lesson; audio?: string; wordPool?: Word[] }) {
+function Practice({ lesson, audio, wordPool, nextPreset }: {
+  lesson: Lesson; audio?: string; wordPool?: Word[]; nextPreset?: () => void;
+}) {
   const [activity, setActivity] = useState(audio ? 'Nghe chép chính tả' : 'Đọc song ngữ');
-  const activities = ['Đọc song ngữ', 'Chọn nghĩa đúng'];
+  const activities = ['Đọc song ngữ', 'Chọn nghĩa đúng', 'Điền từ còn thiếu', 'Sắp xếp câu'];
   if (audio) activities.unshift('Nghe chép chính tả');
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -48,6 +51,10 @@ function Practice({ lesson, audio, wordPool }: { lesson: Lesson; audio?: string;
           </dl>
         </>
       )}
+      {(activity === 'Điền từ còn thiếu' || activity === 'Sắp xếp câu') &&
+        <SentencePractice key={activity + lesson.english} passage={lesson.english}
+          arrange={activity === 'Sắp xếp câu'} nextPreset={nextPreset}
+          hint={audio ? lesson.vietnamese : undefined} />}
       {audio && <div hidden={activity !== 'Nghe chép chính tả'}>
         <Dictation key={audio} audio={audio} text={lesson.english} />
       </div>}
@@ -74,6 +81,7 @@ export function EnglishPage() {
   });
   const preset = lessons[topic];
   const sentence = preset.sentences[sentenceIndex] ?? preset.sentences[0];
+  const nextPreset = () => setSentenceIndex(current => anotherSentenceIndex(preset.sentences.length, current));
   const lesson = fromDocument
     ? (selected && generate.variables === selected.id ? generate.data : undefined)
     : { english: sentence.english, vietnamese: sentence.vietnamese, words: preset.words };
@@ -108,7 +116,7 @@ export function EnglishPage() {
               ))}
             </select>
           </label>
-          <button type="button" onClick={() => setSentenceIndex(current => anotherSentenceIndex(preset.sentences.length, current))}
+          <button type="button" onClick={nextPreset}
             title="Chọn ngẫu nhiên một câu khác trong cùng chủ đề"
             className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100">
             Câu khác ngẫu nhiên
@@ -132,6 +140,7 @@ export function EnglishPage() {
         )}
       {lesson && <Practice key={fromDocument ? selected.id : preset.id} lesson={lesson}
         audio={fromDocument ? undefined : sentence.audio}
+        nextPreset={fromDocument ? undefined : nextPreset}
         wordPool={fromDocument ? undefined : vocabularyBank} />}
     </div>
   );
