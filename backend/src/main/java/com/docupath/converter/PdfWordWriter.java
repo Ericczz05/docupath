@@ -157,29 +157,67 @@ final class PdfWordWriter extends PDFTextStripper {
             }
         }
         XWPFRun run = line.createRun();
-        run.setFontFamily(style.family());
+        for (XWPFRun.FontCharRange range : XWPFRun.FontCharRange.values()) {
+            run.setFontFamily(style.family(), range);
+        }
         run.setFontSize(style.size());
         run.setBold(style.bold());
         run.setItalic(style.italic());
-        run.setText(value.replace('\uf0b7', '•'));
+        run.setText(style.translate(value).replace('\uf0b7', '•'));
     }
 
-    private record Style(String family, double size, boolean bold, boolean italic) {
+    record Style(String family, double size, boolean bold, boolean italic, String source) {
         static Style from(TextPosition position) {
-            String name = position.getFont().getName();
+            return fromFont(position.getFont().getName(), position.getYScale());
+        }
+
+        static Style fromFont(String name, double scale) {
             String base = name == null ? "" : name.replaceFirst("^[A-Z]{6}\\+", "");
             String lower = base.toLowerCase(Locale.ROOT);
             String family = base.replaceFirst("(?i)([-, ]?(bold|italic|oblique|regular|psmt|mt|ps))+$", "");
-            family = switch (family.toLowerCase(Locale.ROOT)) {
+            String key = family.toLowerCase(Locale.ROOT);
+            family = switch (key) {
                 case "timesnewroman", "times", "times-roman" -> "Times New Roman";
                 case "liberationserif" -> "Liberation Serif";
                 case "couriernew", "courier" -> "Courier New";
-                case "helvetica", "", "symbol" -> "Arial";
+                case "helvetica", "", "vnnimbussansl", "nimbussansl", "nimbussanl-regu",
+                        "nimbussanl-bold", "zapfdingbats" -> "Arial";
+                case "symbol" -> "Cambria Math";
                 default -> family;
             };
-            double size = Math.round(position.getYScale() * 2) / 2.0;
+            if (key.matches("(cmmi[b]?|cmsy|cmex|msbm|dsrom)\\d+")) {
+                family = "Cambria Math";
+            } else if (key.matches("cmss\\d+") || key.startsWith("nimbussanl-")) {
+                family = "Arial";
+            } else if (key.matches("(cmr|vnr)\\d+")) {
+                family = "Times New Roman";
+            }
+            double size = Math.round(scale * 2) / 2.0;
             return new Style(family, size >= 1 && size <= 400 ? size : 11,
-                    lower.contains("bold"), lower.contains("italic") || lower.contains("oblique"));
+                    lower.contains("bold") || key.startsWith("cmmib"),
+                    lower.contains("italic") || lower.contains("oblique") || key.startsWith("cmmi"), key);
+        }
+
+        String translate(String value) {
+            if (source.startsWith("cmex")) {
+                return value.replace('\uf8f1', '⎧').replace('\uf8f2', '⎨')
+                        .replace('\uf8f3', '⎩').replace('\uf8f4', '⎪');
+            }
+            if (source.startsWith("dsrom") || source.startsWith("msbm")) {
+                StringBuilder result = new StringBuilder();
+                value.codePoints().forEach(c -> result.appendCodePoint(switch (c) {
+                    case 'C' -> 'ℂ';
+                    case 'H' -> 'ℍ';
+                    case 'N' -> 'ℕ';
+                    case 'P' -> 'ℙ';
+                    case 'Q' -> 'ℚ';
+                    case 'R' -> 'ℝ';
+                    case 'Z' -> 'ℤ';
+                    default -> c >= 'A' && c <= 'Z' ? 0x1D538 + c - 'A' : c;
+                }));
+                return result.toString();
+            }
+            return value;
         }
     }
 }

@@ -15,6 +15,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class PdfWordWriterTest {
     @Test
+    void mapsEmbeddedVietnameseAndTexFontsToUnicode() {
+        var heading = PdfWordWriter.Style.fromFont("DQOTSO+VnNimbusSansL-BoldItalic", 16);
+        assertThat(heading.family()).isEqualTo("Arial");
+        assertThat(heading.bold()).isTrue();
+        assertThat(heading.italic()).isTrue();
+        assertThat(heading.translate("Học máy")).isEqualTo("Học máy");
+        assertThat(PdfWordWriter.Style.fromFont("CMSY10", 10).family()).isEqualTo("Cambria Math");
+        assertThat(PdfWordWriter.Style.fromFont("dsrom10", 10).translate("R")).isEqualTo("ℝ");
+        assertThat(PdfWordWriter.Style.fromFont("CMEX9", 9).translate("\uf8f1")).isEqualTo("⎧");
+    }
+
+    @Test
     void keepsDifferentFontsOnOneLine() throws Exception {
         try (var pdf = new PDDocument(); var bytes = new ByteArrayOutputStream()) {
             PDPage page = new PDPage();
