@@ -11,6 +11,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.ArrayList;
@@ -25,6 +27,18 @@ public class EnglishController {
     private final DocumentService documents;
     private final LlmClient llm;
     private final AiJsonParser parser;
+    private final StudyService study;
+
+    @GetMapping("/api/english/documents/{id}")
+    public StudyDeck.State load(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id) {
+        return study.load(id, user.id());
+    }
+
+    @PostMapping("/api/english/documents/{id}/reviews/{cardId}")
+    public StudyDeck.State review(@AuthenticationPrincipal UserPrincipal user, @PathVariable UUID id,
+                                  @PathVariable UUID cardId, @RequestParam StudyDeck.Rating rating) {
+        return study.review(id, user.id(), cardId, rating);
+    }
 
     record Word(String term, String meaning) {}
     record Lesson(String english, String vietnamese, List<Word> words) {}
@@ -63,7 +77,9 @@ public class EnglishController {
         if (words.size() < 4) {
             throw invalidLesson();
         }
-        return new Lesson(lesson.english(), lesson.vietnamese(), words);
+        var result = new Lesson(lesson.english(), lesson.vietnamese(), words);
+        study.saveLesson(id, user.id(), result);
+        return result;
     }
 
     private boolean blank(String value) {

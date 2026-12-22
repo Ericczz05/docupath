@@ -31,9 +31,10 @@ class EnglishControllerTest {
                 """;
         LlmClient client = (system, prompt) -> json;
         var parser = new AiJsonParser(new ObjectMapper());
-        assertThat(new EnglishController(documents, client, parser).createLesson(user, id).words()).hasSize(4);
+        var study = mock(StudyService.class);
+        assertThat(new EnglishController(documents, client, parser, study).createLesson(user, id).words()).hasSize(4);
         LlmClient duplicate = (system, prompt) -> json.replace("hôm nay", "vé");
-        assertThatThrownBy(() -> new EnglishController(documents, duplicate, parser).createLesson(user, id))
+        assertThatThrownBy(() -> new EnglishController(documents, duplicate, parser, study).createLesson(user, id))
                 .isInstanceOf(ApiException.class);
     }
 }
