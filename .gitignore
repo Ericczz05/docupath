@@ -3,6 +3,18 @@
 .env.local
 .env.*.local
 
+# Local translation weights and caches
+**/models/
+**/.cache/huggingface/
+*.safetensors
+*.onnx
+*.pt
+*.pth
+model.bin
+pytorch_model*.bin
+__pycache__/
+.venv/
+
 # Backend (Maven / Java)
 backend/target/
 backend/.mvn/wrapper/maven-wrapper.jar

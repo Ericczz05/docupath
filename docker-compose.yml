@@ -1,4 +1,23 @@
 services:
+  translation:
+    build: ./translation-service
+    environment:
+      TRANSLATION_PROVIDER: ${TRANSLATION_PROVIDER:-local}
+      HF_HOME: /models
+      HF_HUB_DISABLE_XET: "1"
+      HF_HUB_DOWNLOAD_TIMEOUT: "120"
+    volumes:
+      - translation_models:/models
+    ports:
+      - "127.0.0.1:8091:8091"
+    restart: "on-failure:3"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8091/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 10m
+
   mailpit:
     image: axllent/mailpit:v1.27
     profiles: ["local-mail"]
@@ -58,5 +77,6 @@ services:
     restart: "no"
 
 volumes:
+  translation_models:
   postgres_data:
   minio_data:
