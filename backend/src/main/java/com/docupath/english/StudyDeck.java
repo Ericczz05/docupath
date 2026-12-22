@@ -34,7 +34,21 @@ class StudyDeck {
         state = new State(null, List.of());
     }
 
-    record State(Lesson lesson, List<Card> cards) {}
+    record Unit(String title, Lesson lesson, List<String> completed) {}
+
+    record State(Lesson lesson, List<Card> cards, List<Unit> units, int current) {
+        State(Lesson lesson, List<Card> cards) {
+            this(lesson, cards, null, 0);
+        }
+
+        State {
+            // Old decks kept only the latest lesson. Preserve it and its existing review cards.
+            if (units == null) {
+                units = lesson == null ? List.of() : List.of(new Unit(lesson.english().split("[.!?]", 2)[0],
+                        lesson, List.of()));
+            }
+        }
+    }
     enum Rating { AGAIN, HARD, GOOD, EASY }
 
     record Card(UUID id, String term, String meaning, int days, long dueAt) {

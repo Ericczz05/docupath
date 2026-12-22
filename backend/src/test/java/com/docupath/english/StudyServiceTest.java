@@ -45,8 +45,31 @@ class StudyServiceTest {
         assertThat(state.lesson()).isEqualTo(lesson);
         assertThat(state.cards()).hasSize(1);
         assertThat(state.cards().getFirst().days()).isEqualTo(3);
+        assertThat(state.units()).hasSize(1);
+        var next = new Lesson("Take a train.", "Đi tàu.", List.of(new Word("train", "tàu")));
+        study.saveUnits(id, uid, List.of(new StudyDeck.Unit("Travel", next, List.of())));
+        study.progress(id, uid, 1, "word:0");
+        study.progress(id, uid, 1, "word:0");
+        assertThatThrownBy(() -> study.progress(id, UUID.randomUUID(), 1, "word:0")).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> study.progress(id, uid, 1, "word:1")).isInstanceOf(ApiException.class);
+        var updated = study.load(id, uid);
+        assertThat(updated.current()).isEqualTo(1);
+        assertThat(updated.units()).hasSize(2);
+        assertThat(updated.units().getLast().completed()).containsExactly("word:0");
+        assertThat(updated.cards()).hasSize(2);
+        study.review(id, uid, updated.cards().getLast().id(), HARD);
+        assertThat(study.load(id, uid).units()).isEqualTo(updated.units());
         documents.deleteById(id);
         assertThat(decks.existsById(id)).isFalse();
+    }
+
+    @Test
+    void readsLegacyLesson() throws Exception {
+        var state = new com.fasterxml.jackson.databind.ObjectMapper().readValue("""
+                {"lesson":{"english":"Old lesson.","vietnamese":"Bài cũ.","words":[]},"cards":[]}
+                """, StudyDeck.State.class);
+        assertThat(state.units()).hasSize(1);
+        assertThat(state.units().getFirst().lesson()).isEqualTo(state.lesson());
     }
 
     @Test
