@@ -53,20 +53,20 @@ export async function deleteDocument(id: string): Promise<void> {
   await api.delete(`/documents/${id}`);
 }
 
-export async function convertStoredDocument(doc: DocumentItem): Promise<void> {
+export async function convertStoredDocument(doc: DocumentItem, preserveLayout: boolean): Promise<void> {
   const endpoint = doc.fileType === 'PDF' ? '/converter/pdf-to-docx' : '/converter/docx-to-pdf';
   const targetExt = doc.fileType === 'PDF' ? '.docx' : '.pdf';
   const fallbackName = doc.originalName.replace(/\.[^.]+$/, '') + targetExt;
 
   const response = await api.post<Blob>(endpoint, null, {
-    params: { documentId: doc.id },
+    params: { documentId: doc.id, preserveLayout: doc.fileType === 'PDF' ? preserveLayout : undefined },
     responseType: 'blob',
   });
   const filename = extractFilename(response.headers['content-disposition'], fallbackName);
   triggerBlobDownload(response.data, response.headers['content-type'], filename);
 }
 
-export async function convertLocalFile(file: File): Promise<void> {
+export async function convertLocalFile(file: File, preserveLayout: boolean): Promise<void> {
   const isPdf = file.name.toLowerCase().endsWith('.pdf');
   const endpoint = isPdf ? '/converter/pdf-to-docx' : '/converter/docx-to-pdf';
   const targetExt = isPdf ? '.docx' : '.pdf';
@@ -75,6 +75,7 @@ export async function convertLocalFile(file: File): Promise<void> {
   const formData = new FormData();
   formData.append('file', file);
   const response = await api.post<Blob>(endpoint, formData, {
+    params: isPdf ? { preserveLayout } : undefined,
     headers: { 'Content-Type': undefined },
     responseType: 'blob',
   });

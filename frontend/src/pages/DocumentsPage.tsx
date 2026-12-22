@@ -35,6 +35,7 @@ const TARGET_LEVELS = [
 ] as const;
 
 export function DocumentsPage() {
+  const [preserveLayout, setPreserveLayout] = useState(true);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
@@ -74,7 +75,7 @@ export function DocumentsPage() {
   });
 
   const quickConvertMutation = useMutation({
-    mutationFn: convertLocalFile,
+    mutationFn: (file: File) => convertLocalFile(file, preserveLayout),
     onSuccess: () => {
       setFeedback({ type: 'success', text: 'Chuyển đổi định dạng thành công và đang tải tệp về.' });
     },
@@ -149,7 +150,7 @@ export function DocumentsPage() {
       if (action === 'download') {
         await downloadDocument(doc);
       } else if (action === 'convert') {
-        await convertStoredDocument(doc);
+        await convertStoredDocument(doc, preserveLayout);
         setFeedback({
           type: 'success',
           text: `Đã chuyển đổi "${doc.originalName}" sang ${doc.fileType === 'PDF' ? 'Word (.docx)' : 'PDF (.pdf)'}.`,
@@ -202,6 +203,21 @@ export function DocumentsPage() {
           </button>
         </div>
       </div>
+
+      <label className="flex flex-wrap items-center gap-3 text-sm font-medium text-slate-700">
+        PDF → Word
+        <select
+          value={preserveLayout ? 'layout' : 'text'}
+          onChange={event => setPreserveLayout(event.target.value === 'layout')}
+          className="max-w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+        >
+          <option value="layout">Giữ bố cục gốc (ảnh từng trang)</option>
+          <option value="text">Văn bản có thể chỉnh sửa</option>
+        </select>
+        <span className="font-normal text-slate-600">
+          {preserveLayout ? 'Chữ trong ảnh không thể sửa trực tiếp.' : 'Bố cục, hình ảnh và bảng có thể thay đổi.'}
+        </span>
+      </label>
 
       {feedback && (
         <div
